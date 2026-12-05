@@ -1,0 +1,5 @@
+Legend notes for fig_03 (panel subtitles, not drawn in the figure)
+
+(a) Differential abundance: Π < 0.05 proteins coloured; top 4 per direction labelled
+(b) Muscle: Top 20 up/down per contrast (CRC vs CTL, CRC+RET vs CRC); * Π < 0.05
+(c) Plasma: Top 20 up/down per contrast (CRC vs CTL, CRC+RET vs CRC); * Π < 0.05

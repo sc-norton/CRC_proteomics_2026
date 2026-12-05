@@ -6,7 +6,20 @@
 # the saved normalization report data.
 
 # === INPUTS:  00_report_data.rds (from normalization script)
-# === OUTPUTS: plots, CSVs, and PDFs in report_dir / data_dir
+# === OUTPUTS (report_dir = b_reports/muscle), in pipeline order:
+#   01_normalization_summary_muscle.pdf  p1: filtering, missingness, PCA raw/post
+#                                        p2: outlier diagnostics
+#   02_flagged_contaminants_muscle.xlsx  All + one tab per flag class
+#   03_contamination_report_muscle.pdf   p1: blood/muscle marker %
+#                                        p2: B:M ratio & blood_pct vs PC1 (raw/post)
+#                                        p3: protein-blood association
+#                                        p4: contaminant classification
+#   04_detection_proportion_muscle.xlsx  All proteins + filter-sensitive tabs
+#   05-07_ (proteoDA QC / norm reports, written by the normalization script)
+#   08_cv_report_muscle.pdf              p1: pre-normalization, p2: normalized
+# === OUTPUTS (data_dir = c_data/muscle):
+#   03_normalization_data_muscle.xlsx    all data/summary tables (see README sheet)
+#   sessionInfo_reports.txt
 
 # --- 0: Setup ------------------------------------------------------------
 setwd(rprojroot::find_rstudio_root_file())
@@ -83,6 +96,15 @@ build_output_path <- function(nm, base_dir) {
   return(out_dir)
 }
 
+# Write a list of plots to one PDF, one plot per page (all pages share size)
+save_multipage_pdf <- function(plots, filename, width, height) {
+  path <- file.path(config$report_dir, filename)
+  cairo_pdf(path, width = width, height = height, onefile = TRUE)
+  on.exit(dev.off())
+  walk(plots, print)
+  cat(sprintf(" Saved: %s (%d pages)\n", filename, length(plots)))
+}
+
 # --- 1b: Removed Sample Set (for bolding flagged labels) ------------------
 
 # Any sample present in raw data but absent from the final filtered/
@@ -130,16 +152,56 @@ flagged_contaminants_all <- bind_rows(flagged_hpa, flagged_blood) %>%
     .groups = "drop"
   )
 
-write.csv(flagged_hpa,
-          file.path(config$report_dir, "02a_flagged_contaminants_hpa_muscle.csv"),
-          row.names = FALSE)
-write.csv(flagged_blood,
-          file.path(config$report_dir, "02b_flagged_contaminants_blood_muscle.csv"),
-          row.names = FALSE)
-write.csv(flagged_contaminants_all,
-          file.path(config$report_dir, "02c_flagged_contaminants_all_muscle.csv"),
-          row.names = FALSE)
-cat("\n Saved flagged contaminant CSVs to:", config$report_dir, "\n")
+# Single workbook: All (union of the three filtering flags) + one tab per
+# flag class. Built from dal_raw$annotation (post-deduplication, carries every
+# flag incl. blood_cor) so all tabs share one protein set and column layout.
+contam_cols <- c("uniprot_id", "protein", "gene", "description", "Ensembl",
+                 "n_seq", "sum_spectra", "comp1", "comp2", "comp3", "comp1_grouped",
+                 "in_hpa_muscle", "is_keratin", "in_blood_blacklist",
+                 "blood_cor", "is_blood_correlated")
+
+contam_annot <- dal_raw$annotation %>%
+  dplyr::select(all_of(contam_cols)) %>%
+  mutate(
+    # first filter hit, replaying the normalization filter order
+    filtered_by = case_when(
+      !in_hpa_muscle     ~ "HPA filter",
+      is_keratin         ~ "Keratin filter",
+      in_blood_blacklist ~ "Blood blacklist filter",
+      TRUE               ~ NA_character_
+    ),
+    flag_sources = pmap_chr(
+      list(!in_hpa_muscle, is_keratin, in_blood_blacklist, is_blood_correlated),
+      function(h, k, b, bc) paste(c("HPA", "Keratin", "Blood blacklist",
+                                    "Blood-correlated")[c(h, k, b, bc)],
+                                  collapse = "; ")
+    )
+  ) %>%
+  relocate(filtered_by, flag_sources, .after = description)
+
+contam_tabs <- list(
+  All              = contam_annot %>% filter(!is.na(filtered_by)) %>% arrange(filtered_by, gene),
+  HPA              = contam_annot %>% filter(!in_hpa_muscle)       %>% arrange(gene),
+  Keratin          = contam_annot %>% filter(is_keratin)           %>% arrange(gene),
+  Blood_Blacklist  = contam_annot %>% filter(in_blood_blacklist)   %>% arrange(gene),
+  Blood_Correlated = contam_annot %>% filter(is_blood_correlated)  %>% arrange(desc(blood_cor))
+)
+
+contam_readme <- tibble(
+  Sheet = names(contam_tabs),
+  n_proteins = map_int(contam_tabs, nrow),
+  Description = c(
+    "Union of the three filtering flags (HPA, keratin, blood blacklist). filtered_by = the filter that removed the protein (first hit in filter order HPA -> keratin -> blood blacklist); flag_sources = every flag the protein carries.",
+    "Not detected in the HPA skeletal muscle reference (in_hpa_muscle = FALSE). Removed by the HPA filter.",
+    "Keratins (gene ^KRT). Removed by the keratin filter if not already removed by HPA.",
+    "Curated blood blacklist (in_blood_blacklist). Removed by the blood blacklist filter if not already removed upstream.",
+    "Data-driven flag: Spearman r > 0.45 between raw log2 intensity and the ALB/HBB/HBA1 blood index (blood_cor). Informational only -- NOT used for filtering, so not included in All. Sorted by blood_cor."
+  )
+)
+
+write_xlsx(c(list(README = contam_readme), contam_tabs),
+           file.path(config$report_dir, "02_flagged_contaminants_muscle.xlsx"))
+cat(" Saved: 02_flagged_contaminants_muscle.xlsx\n")
 
 # --- 3a: Blood vs Muscle Intensity Plot -----------------------------------
 
@@ -200,18 +262,12 @@ make_bm_plot <- function(marker_df, sample_ids, label, flagged_samples = charact
 
 p_bm <- make_bm_plot(marker_pct_df, dal_raw$metadata$sample_id, "muscle",
                      flagged_samples = removed_samples)
-
-ggsave(file.path(config$report_dir, "01_blood_v_muscle_intensity_plot_raw_muscle.pdf"),
-       p_bm, width = 14, height = 9)
-
-write.csv(marker_pct_df,
-          file.path(config$data_dir, "01_blood_contamination.csv"),
-          row.names = FALSE)
-cat(" Saved: 01_blood_v_muscle_intensity_plot_raw_muscle.pdf\n")
+# -> page 1 of 03_contamination_report; marker_pct_df -> Blood_Contamination
+#    sheet of 03_normalization_data
 
 # --- 4: Filter Log & Filtered Protein List --------------------------------
-
-write_csv(filter_log, file.path(config$report_dir, "02_filtering_effects_muscle.csv"))
+# filter_log / filtered_proteins -> Protein_Filter_Log / Filtered_Proteins
+# sheets of 03_normalization_data
 
 kept_uniprots    <- rownames(dal$data)
 removed_uniprots <- setdiff(dal_raw$annotation$uniprot_id, kept_uniprots)
@@ -232,12 +288,6 @@ filtered_proteins <- dal_raw$annotation %>%
     )
   )
 
-write_csv(filtered_proteins,
-          file.path(config$report_dir, "03_filtered_proteins_muscle.csv"))
-
-cat(" Saved: 02_filtering_effects_muscle.csv\n")
-cat(" Saved: 03_filtered_proteins_muscle.csv\n")
-
 # --- 5: Filter Plots -----------------------------------------------------
 
 make_filter_plot <- function(log, label) {
@@ -253,10 +303,7 @@ make_filter_plot <- function(log, label) {
     panel_border_theme
 }
 
-p_filter <- make_filter_plot(filter_log, "muscle")
-ggsave(file.path(config$report_dir, "04_filtering_plot_muscle.pdf"),
-       p_filter, width = 8, height = 5)
-cat(" Saved: 04_filtering_plot_muscle.pdf\n")
+p_filter <- make_filter_plot(filter_log, "muscle")   # -> 01_normalization_summary p1
 
 make_protein_missingness_plot <- function(df, label) {
   ggplot(df, aes(x = pct_missing)) +
@@ -339,43 +386,46 @@ make_pca_plot <- function(pca_res, meta, group_col, label, title_suffix, group_c
   p
 }
 
+# measure / measure_label: sample-level blood column in marker_df to plot
+# against PC1 (default B_M_ratio; also used for blood_pct)
 make_bm_pca_combined <- function(pca_res, meta, marker_df, group_col, label, stage,
-                                 group_colors = NULL) {
-  
+                                 group_colors = NULL,
+                                 measure = "B_M_ratio", measure_label = "B:M Ratio") {
+
   pc1_df <- as.data.frame(pca_res$x[, 1, drop = FALSE]) %>%
     rownames_to_column("sample_id")
-  
+
   df <- pc1_df %>%
-    left_join(marker_df %>% dplyr::select(sample_id, B_M_ratio), by = "sample_id") %>%
+    left_join(marker_df %>% dplyr::select(sample_id, value = all_of(measure)), by = "sample_id") %>%
     left_join(meta %>% dplyr::select(sample_id, group = all_of(group_col)), by = "sample_id") %>%
     mutate(group = recode_group_labels(group)) %>%
-    filter(!is.na(B_M_ratio), !is.na(group))
-  
+    filter(!is.na(value), !is.na(group))
+
   fmt_p <- function(p) ifelse(p < 0.001, "p < 0.001", sprintf("p = %.3f", p))
-  
-  overall_test  <- cor.test(df$PC1, df$B_M_ratio)
+
+  overall_test  <- cor.test(df$PC1, df$value)
   overall_label <- sprintf("All: r = %.2f, %s", overall_test$estimate, fmt_p(overall_test$p.value))
-  
+
   group_stats <- df %>%
     group_by(group) %>%
     filter(n() >= 3) %>%
     group_modify(~ {
-      test <- cor.test(.x$PC1, .x$B_M_ratio)
+      test <- cor.test(.x$PC1, .x$value)
       tibble(r = unname(test$estimate), p = test$p.value)
     }) %>%
     ungroup() %>%
     mutate(label_txt = sprintf("%s: r = %.2f, %s", group, r, fmt_p(p)))
-  
+
   annotation_text <- paste(c(overall_label, group_stats$label_txt), collapse = "\n")
-  
-  p <- ggplot(df, aes(x = PC1, y = B_M_ratio)) +
+
+  p <- ggplot(df, aes(x = PC1, y = value)) +
     geom_point(aes(color = group), size = 2.2, alpha = 0.85) +
     geom_smooth(aes(color = group, fill = group), method = "lm", se = TRUE,
                 linewidth = 0.7, alpha = 0.12) +
     geom_smooth(method = "lm", color = colors$black, fill = colors$black,
                 se = TRUE, linewidth = 1.6, alpha = 0.15) +
-    labs(x = "PC1", y = "B:M Ratio",
-         title = sprintf("B:M Ratio vs PC1 (%s)", stage),
+    labs(x = "PC1", y = measure_label,
+         title = sprintf("%s vs PC1 (%s)", measure_label, stage),
          color = NULL) +
     theme_minimal(base_size = 11) +
     panel_border_theme +
@@ -430,17 +480,11 @@ p_contaminants <- ggplot(contaminant_summary,
   ) +
   panel_border_theme +
   labs(title = "Contaminant Classification by Type", fill = NULL)
-
-ggsave(file.path(config$report_dir, "05_contaminant_classification_muscle.pdf"),
-       p_contaminants, width = 8, height = 12)
-ggsave(file.path(config$report_dir, "05_contaminant_classification_muscle.png"),
-       p_contaminants, width = 8, height = 12)
-cat(" Saved: 05_contaminant_classification_muscle.pdf/.png\n")
+# -> 03_contamination_report p4
 
 # --- 7: Outlier Diagnostics ----------------------------------------------
-
-write_csv(outlier_diag,
-          file.path(config$data_dir, "06_outlier_diagnostics_muscle.csv"))
+# outlier_diag -> Outlier_Diagnostics sheet of 03_normalization_data;
+# plots -> 01_normalization_summary p2
 
 miss_threshold  <- outlier_thresholds$miss_threshold
 delta_threshold <- outlier_thresholds$delta_threshold
@@ -495,12 +539,9 @@ p3 <- ggplot(outlier_diag, aes(x = reorder(sample_id, sample_median), y = sample
         legend.position = "none") +
   panel_border_theme
 
-ggsave(
-  file.path(config$report_dir, "06_outlier_diagnostic_plots_muscle.pdf"),
-  p1 + p2 + p3 + plot_layout(ncol = 1),
-  width = 10, height = 12
-)
-cat(" Saved: 06_outlier_diagnostic_plots_muscle.pdf\n")
+p_outliers <- (p1 + p2) / p3 +
+  plot_annotation(title = "Outlier Diagnostics",
+                  theme = theme(plot.title = element_text(size = 16, face = "bold")))
 
 # --- 8: CV Assessment ----------------------------------------------------
 
@@ -723,87 +764,49 @@ make_cv_violin <- function(cv_df, groups, label, n_boot = 2000) {
     scale_fill_manual(values   = GROUP_COLOURS[groups], guide = "none") +
     scale_colour_manual(values = GROUP_COLOURS[groups], guide = "none") +
     scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0.02, 0.2))) +
-    labs(x = NULL, y = "CV (%)", title = "Per-protein CV by group") +
+    labs(x = NULL, y = "CV (%)", title = "Per-protein CV by group", subtitle = label) +
     theme_minimal() +
     panel_border_theme
 }
 
-cv_violin_specs <- list(
-  list(data = cv_df_prenorm, groups = GROUPS_SURV, label = "pre-normalization",
-       file = "07_cv_violin_SURV_prenorm_muscle.pdf"),
-  list(data = cv_df_norm,    groups = GROUPS_SURV, label = "normalized",
-       file = "07_cv_violin_SURV_normalized_muscle.pdf"),
-  list(data = cv_df_prenorm, groups = GROUPS_CRE,  label = "pre-normalization",
-       file = "07_cv_violin_CRE_prenorm_muscle.pdf"),
-  list(data = cv_df_norm,    groups = GROUPS_CRE,  label = "normalized",
-       file = "07_cv_violin_CRE_normalized_muscle.pdf")
-)
-
-walk(cv_violin_specs, function(s) {
-  p <- make_cv_violin(s$data, s$groups, s$label)
-  ggsave(file.path(config$report_dir, s$file), p, width = 6, height = 6, device = cairo_pdf)
-  cat(sprintf(" Saved: %s\n", s$file))
-})
-
-# CV scatter plots
-cv_scatter_specs <- list(
-  list(data = cv_norm, x = "CRC_PRE", y = "CTL",      delta = "cv_delta_t1vctl", label = "normalized", n = 30),
-  list(data = cv_norm, x = "CRC_PRE", y = "CRC_POST", delta = "cv_delta_t1vt2",  label = "normalized", n = 30),
-  list(data = cv_raw,  x = "CRC_PRE", y = "CTL",      delta = "cv_delta_t1vctl", label = "raw",        n = 50),
-  list(data = cv_raw,  x = "CRC_PRE", y = "CRC_POST", delta = "cv_delta_t1vt2",  label = "raw",        n = 50)
-)
-
-walk(cv_scatter_specs, function(s) {
-  plot_name <- sprintf("08_cv_scatter_%s_v_%s_%s_muscle.pdf", s$x, s$y, s$label)
-  ggsave(
-    file.path(config$report_dir, plot_name),
-    make_cv_scatter(s$data, s$x, s$y,
-                    delta_col = s$delta,
-                    label     = s$label,
-                    n_label   = s$n),
-    width = 7, height = 6, device = cairo_pdf
-  )
-  cat(sprintf(" Saved: %s\n", plot_name))
-})
-
-# --- 8b: Combined CV Report (scatters above violin) -----------------------
-# Pairs each stage's two scatter plots (PRE vs CTL, PRE vs POST) side by
-# side above that stage's violin plot.
+# --- 8b: Combined CV Report (one page per data stage) ---------------------
+# Each page: the stage's two scatter plots (PRE vs CTL, PRE vs POST) side by
+# side above the stage's SURV-group and CRE/PLA-group violins.
 # NOTE: the "raw" scatter data (dal_raw, pre-filtering) and the
 # "pre-normalization" violin data (dal_prenorm, post-filtering/
 # pre-normalization) are paired here as the two "before normalization"
 # views, but come from two distinct upstream objects -- flagging in case
 # an exact-object match matters more than the conceptual pairing.
 
-make_cv_report <- function(cv_wide, cv_violin_df, groups, stage_label, n_label,
-                           scatter_heights = c(1, 1)) {
-  
-  scatter_subtitle <- sub("^[A-Za-z0-9]+,\\s*", "", stage_label)
-  
+make_cv_report <- function(cv_wide, cv_violin_df, stage_label, scatter_label,
+                           n_label, page_title) {
+
   p_scatter_ctl <- make_cv_scatter(cv_wide, "CRC_PRE", "CTL",
                                    delta_col = "cv_delta_t1vctl",
-                                   label = scatter_subtitle, n_label = n_label)
+                                   label = scatter_label, n_label = n_label)
   p_scatter_post <- make_cv_scatter(cv_wide, "CRC_PRE", "CRC_POST",
                                     delta_col = "cv_delta_t1vt2",
-                                    label = scatter_subtitle, n_label = n_label)
-  p_violin <- make_cv_violin(cv_violin_df, groups, stage_label)
-  
-  (p_scatter_ctl + p_scatter_post) / p_violin +
-    plot_layout(heights = scatter_heights)
+                                    label = scatter_label, n_label = n_label)
+  p_violin_surv <- make_cv_violin(cv_violin_df, GROUPS_SURV,
+                                  sprintf("CTL / CRC, %s", stage_label))
+  p_violin_cre  <- make_cv_violin(cv_violin_df, GROUPS_CRE,
+                                  sprintf("CRE / PLA, %s", stage_label))
+
+  (p_scatter_ctl + p_scatter_post) / (p_violin_surv + p_violin_cre) +
+    plot_annotation(title = page_title,
+                    theme = theme(plot.title = element_text(size = 16, face = "bold")))
 }
 
-cv_report_normalized <- make_cv_report(cv_norm, cv_df_norm, GROUPS_SURV,
-                                       stage_label = "SURV, normalized", n_label = 30)
-cv_report_prenorm <- make_cv_report(cv_raw, cv_df_prenorm, GROUPS_SURV,
-                                    stage_label = "SURV, pre-normalization", n_label = 30)
+cv_report_pages <- list(
+  make_cv_report(cv_raw, cv_df_prenorm,
+                 stage_label = "pre-normalization", scatter_label = "raw",
+                 n_label = 30, page_title = "Per-protein CV: Pre-Normalization"),
+  make_cv_report(cv_norm, cv_df_norm,
+                 stage_label = "normalized", scatter_label = "normalized",
+                 n_label = 30, page_title = "Per-protein CV: Normalized")
+)
 
-ggsave(file.path(config$report_dir, "14_cv_report_SURV_normalized_muscle.pdf"),
-       cv_report_normalized, width = 12, height = 12, device = cairo_pdf)
-ggsave(file.path(config$report_dir, "14_cv_report_SURV_prenorm_muscle.pdf"),
-       cv_report_prenorm, width = 12, height = 12, device = cairo_pdf)
-
-cat(" Saved: 14_cv_report_SURV_normalized_muscle.pdf\n")
-cat(" Saved: 14_cv_report_SURV_prenorm_muscle.pdf\n")
+save_multipage_pdf(cv_report_pages, "08_cv_report_muscle.pdf", width = 13, height = 13)
 
 # --- 9: Protein Assessment -----------------------------------------------
 
@@ -814,11 +817,85 @@ protein_summary <- tibble(
   Incomplete = sum(miss_pct_final > 0)
 )
 
-write.csv(protein_summary,
-          file.path(config$data_dir, "11_protein_report_muscle.csv"),
-          row.names = FALSE)
-cat(" Saved: 11_protein_report_muscle.csv\n")
-print(protein_summary)
+print(protein_summary)   # -> Final_Protein_Summary sheet of 03_normalization_data
+
+# --- 9b: Protein-Blood Association ----------------------------------------
+# Per protein: Spearman r between normalized log2 abundance (final dal,
+# pre-imputation) and each sample-level blood measure.
+#   <measure>_r_raw    : across all samples
+#   <measure>_r_within : protein and blood measure each centered on their
+#                        cancer_time group mean first, so group differences
+#                        (incl. biopsy method) can't create the correlation
+# Descriptive only -- paired T1/T2 samples aren't independent, so no p-values.
+# B_M_ratio note: the muscle markers (MB, CKM) and proteins co-varying with
+# them correlate with B_M_ratio partly by construction (ratio denominator).
+
+blood_assoc_cols    <- c("blood_pct", "B_M_ratio")
+blood_assoc_min_obs <- 10
+
+compute_blood_assoc <- function(dal, blood_cols, adj_group = "cancer_time", min_obs = 10) {
+  expr <- as.matrix(dal$data)
+  storage.mode(expr) <- "numeric"
+  meta <- dal$metadata
+  stopifnot(all(colnames(expr) == meta$sample_id))
+  stopifnot(all(blood_cols %in% colnames(meta)))
+  
+  grp <- factor(meta[[adj_group]])
+  center_by_group <- function(x, g) x - ave(x, g, FUN = function(v) mean(v, na.rm = TRUE))
+  expr_c <- t(apply(expr, 1, center_by_group, g = grp))
+  n_obs  <- rowSums(!is.na(expr))
+  
+  out <- tibble(uniprot_id = rownames(expr), n_obs = n_obs) %>%
+    left_join(dal$annotation %>% dplyr::select(uniprot_id, gene, description),
+              by = "uniprot_id")
+  
+  for (bc in blood_cols) {
+    b <- meta[[bc]]
+    r_raw    <- as.vector(cor(t(expr), b, method = "spearman",
+                              use = "pairwise.complete.obs"))
+    r_within <- as.vector(cor(t(expr_c), center_by_group(b, grp), method = "spearman",
+                              use = "pairwise.complete.obs"))
+    r_raw[n_obs < min_obs]    <- NA
+    r_within[n_obs < min_obs] <- NA
+    out[[paste0(bc, "_r_raw")]]    <- r_raw
+    out[[paste0(bc, "_r_within")]] <- r_within
+  }
+  out
+}
+
+protein_blood_assoc <- compute_blood_assoc(dal, blood_assoc_cols,
+                                           min_obs = blood_assoc_min_obs) %>%
+  arrange(desc(blood_pct_r_within))
+# -> Protein_Blood_Association sheet of 03_normalization_data
+
+blood_assoc_long <- protein_blood_assoc %>%
+  pivot_longer(matches("_r_(raw|within)$"),
+               names_to = c("measure", "type"),
+               names_pattern = "(.*)_r_(raw|within)$",
+               values_to = "r") %>%
+  filter(!is.na(r))
+
+p_blood_assoc <- ggplot(blood_assoc_long, aes(x = r, fill = type)) +
+  geom_histogram(binwidth = 0.05, boundary = 0, position = "identity", alpha = 0.55) +
+  geom_vline(xintercept = c(-0.35, 0.35), linetype = "dashed", color = colors$gray_dark) +
+  facet_wrap(~ measure) +
+  scale_fill_manual(values = c(raw = colors$gray, within = colors$red),
+                    labels = c(raw = "All samples", within = "Within group")) +
+  labs(x = "Spearman r with blood measure", y = "Number of proteins", fill = NULL,
+       title = "Protein association with blood content",
+       subtitle = "Final normalized data (pre-imputation); dashed lines = |r| = 0.35") +
+  theme_minimal(base_size = 11) +
+  theme(legend.position = "bottom") +
+  panel_border_theme
+# -> 03_contamination_report p3
+
+cat(sprintf(" Proteins with blood_pct_r_within > 0.35: %d of %d\n",
+            sum(protein_blood_assoc$blood_pct_r_within > 0.35, na.rm = TRUE),
+            nrow(protein_blood_assoc)))
+cat(" Top 20 by blood_pct_r_within:\n")
+print(protein_blood_assoc %>%
+        dplyr::select(gene, n_obs, blood_pct_r_within, blood_pct_r_raw) %>%
+        head(20))
 
 # --- 10: Sample Assessment -----------------------------------------------
 
@@ -862,17 +939,7 @@ compute_sample_report <- function(meta) {
 }
 
 sample_report <- compute_sample_report(dal$metadata)
-
-write.csv(sample_report,
-          file.path(config$report_dir, "12_sample_report_muscle.csv"),
-          row.names = FALSE)
-cat(" Saved: 12_sample_report_muscle.csv\n")
-print(sample_report)
-
-writeLines(capture.output(sessionInfo()),
-           file.path(config$data_dir, "sessionInfo_reports.txt"))
-
-cat("\n>> Reporting complete.\n")
+print(sample_report)   # -> Final_Sample_Summary sheet of 03_normalization_data
 
 # --- 11: Combined Normalization Summary -----------------------------------
 cat("\n>> 11 - Combined normalization summary\n")
@@ -891,46 +958,72 @@ p_pca_raw    <- make_pca_plot(pca_raw, dal_raw$metadata, "cancer_time", "muscle"
 p_pca_norm   <- make_pca_plot(pca_postnorm, dal$metadata, "cancer_time", "muscle",
                               "PCA — Post-Normalization", group_colors = pca_group_colors)
 
-# Individual saves
-ggsave(file.path(config$report_dir, "09_protein_missingness_muscle.pdf"), p_protmiss, width = 7, height = 5)
-ggsave(file.path(config$report_dir, "09_pca_raw_muscle.pdf"), p_pca_raw, width = 6, height = 5)
-ggsave(file.path(config$report_dir, "09_pca_postnorm_muscle.pdf"), p_pca_norm, width = 6, height = 5)
-ggsave(file.path(config$report_dir, "09_sample_missingness_muscle.pdf"), p_samplemiss, width = 10, height = 5)
-
-# Combined single PDF
+# Page 1: filtering, missingness, PCA; page 2: outlier diagnostics
 combined <- (p_filter + p_protmiss) /
   (p_pca_raw + p_pca_norm) /
   p_samplemiss +
-  plot_layout(heights = c(1, 1, 1))
+  plot_layout(heights = c(1, 1, 1)) +
+  plot_annotation(title = "Normalization Summary",
+                  theme = theme(plot.title = element_text(size = 16, face = "bold")))
 
-ggsave(file.path(config$report_dir, "10_normalization_summary_muscle.pdf"),
-       combined, width = 14, height = 20)
-
-cat(" Saved: 10_normalization_summary_muscle.pdf (+ individual panels)\n")
+save_multipage_pdf(list(combined, p_outliers),
+                   "01_normalization_summary_muscle.pdf", width = 14, height = 18)
 
 # --- 12: Contamination Report ----------------------------------------------
 cat("\n>> 12 - Contamination report\n")
 
-p_pca_raw_combined  <- make_bm_pca_combined(pca_raw, dal_raw$metadata,
-                                            marker_pct_df, group_col = "cancer_time",
-                                            label = "muscle", stage = "Raw",
-                                            group_colors = pca_group_colors)
-p_pca_norm_combined <- make_bm_pca_combined(pca_postnorm, dal$metadata,
-                                            marker_pct_df, group_col = "cancer_time",
-                                            label = "muscle", stage = "Post-Normalization",
-                                            group_colors = pca_group_colors)
+# Sample-level blood measure vs PC1, raw and post-normalization
+blood_pc1_specs <- list(
+  list(measure = "B_M_ratio", measure_label = "B:M Ratio"),
+  list(measure = "blood_pct", measure_label = "Blood % of Total Intensity")
+)
 
-ggsave(file.path(config$report_dir, "13_bm_pca_raw_combined_muscle.pdf"), p_pca_raw_combined, width = 7, height = 6)
-ggsave(file.path(config$report_dir, "13_bm_pca_postnorm_combined_muscle.pdf"), p_pca_norm_combined, width = 7, height = 6)
+blood_pc1_plots <- map(blood_pc1_specs, function(s) {
+  list(
+    raw  = make_bm_pca_combined(pca_raw, dal_raw$metadata,
+                                marker_pct_df, group_col = "cancer_time",
+                                label = "muscle", stage = "Raw",
+                                group_colors = pca_group_colors,
+                                measure = s$measure, measure_label = s$measure_label),
+    norm = make_bm_pca_combined(pca_postnorm, dal$metadata,
+                                marker_pct_df, group_col = "cancer_time",
+                                label = "muscle", stage = "Post-Normalization",
+                                group_colors = pca_group_colors,
+                                measure = s$measure, measure_label = s$measure_label)
+  )
+})
 
-combined_contam <- p_bm /
-  (p_pca_raw_combined + p_pca_norm_combined) +
-  plot_layout(heights = c(1.4, 1))
+p_blood_pc1 <- (blood_pc1_plots[[1]]$raw + blood_pc1_plots[[1]]$norm) /
+  (blood_pc1_plots[[2]]$raw + blood_pc1_plots[[2]]$norm) +
+  plot_annotation(title = "Blood Content vs PC1",
+                  theme = theme(plot.title = element_text(size = 16, face = "bold")))
 
-ggsave(file.path(config$report_dir, "13_contamination_report_muscle.pdf"),
-       combined_contam, width = 14, height = 14)
+save_multipage_pdf(
+  list(p_bm, p_blood_pc1, p_blood_assoc, p_contaminants),
+  "03_contamination_report_muscle.pdf", width = 14, height = 11
+)
 
-cat(" Saved: 13_contamination_report_muscle.pdf (+ individual panels)\n")
+# --- 12b: Detection Proportion Workbook ------------------------------------
+cat("\n>> 12b - Detection proportion workbook\n")
+
+stopifnot("detection_proportion missing from report_data -- re-run 01_normalization_muscle_FINAL.R" =
+            !is.null(report_data$detection_proportion))
+
+detection_readme <- tibble(
+  Sheet = c("All_Proteins", "Filter_Sensitive"),
+  n_proteins = c(nrow(report_data$detection_proportion),
+                 nrow(report_data$detection_filter_sensitive)),
+  Description = c(
+    "Per-protein detection counts/proportions by cancer_time group (after contaminant + B:M filtering, before the missingness filter), with pass/fail for >=50% in every group vs >=5 in any group, and detection_category.",
+    "Proteins where the two missingness rules disagree (filter_disagreement = TRUE), sorted by detection_range."
+  )
+)
+
+write_xlsx(list(README           = detection_readme,
+                All_Proteins     = report_data$detection_proportion,
+                Filter_Sensitive = report_data$detection_filter_sensitive),
+           file.path(config$report_dir, "04_detection_proportion_muscle.xlsx"))
+cat(" Saved: 04_detection_proportion_muscle.xlsx\n")
 
 # --- 13: Combined Normalization Data Excel ---------------------------------
 cat("\n>> 13 - Combined normalization_data.xlsx\n")
@@ -996,7 +1089,7 @@ sample_removed_reasons <- bind_rows(
 readme <- tibble(
   Sheet = c(
     "Raw_Data_Matrix", "Raw_Data_Summary", "Normalized_Data_Matrix",
-    "Blood_Contamination", "Protein_Filter_Log", "Filtered_Proteins",
+    "Blood_Contamination","Protein_Blood_Association", "Protein_Filter_Log", "Filtered_Proteins",
     "Sample_Filter_Log", "Samples_Removed", "Outlier_Diagnostics",
     "Final_Sample_Summary", "Final_Protein_Summary"
   ),
@@ -1005,6 +1098,7 @@ readme <- tibble(
     "Raw sample counts broken down by cancer / supp / timepoint / cancer_time / supp_time group, plus total raw protein and sample counts.",
     "Final filtered and normalized annotated protein x sample intensity matrix used for downstream analyses.",
     "Per-sample blood vs. muscle marker intensity breakdown (ALB, HBB, HBA1, MB, CKM), blood/muscle % of total intensity, and B:M ratio.",
+    "Per-protein Spearman correlation between final normalized log2 abundance (pre-imputation) and each sample-level blood measure (blood_pct, B_M_ratio). _r_raw = across all samples; _r_within = after centering protein and blood measure on cancer_time group means, so between-group differences cannot create the correlation. Descriptive only (paired samples not independent). Sorted by blood_pct_r_within.",
     "Protein-level filtering log: number of proteins retained/removed at each filtering step (HPA, keratin, blood blacklist, missingness).",
     "Proteins removed during filtering, with the reason (HPA filter, Keratin filter, Blood blacklist filter, or Missingness filter).",
     "Sample-level filtering summary: number of samples retained/removed at each stage (raw input, B:M ratio filter, outlier removal).",
@@ -1021,6 +1115,7 @@ normalization_data_workbook <- list(
   Raw_Data_Summary        = raw_data_summary,
   Normalized_Data_Matrix  = normalized_matrix_export,
   Blood_Contamination     = marker_pct_df,
+  Protein_Blood_Association = protein_blood_assoc,
   Protein_Filter_Log      = filter_log,
   Filtered_Proteins       = filtered_proteins,
   Sample_Filter_Log       = sample_filter_log,
@@ -1031,6 +1126,10 @@ normalization_data_workbook <- list(
 )
 
 write_xlsx(normalization_data_workbook,
-           file.path(config$data_dir, "normalization_data_muscle.xlsx"))
+           file.path(config$data_dir, "03_normalization_data_muscle.xlsx"))
+cat(" Saved: 03_normalization_data_muscle.xlsx\n")
 
-cat(" Saved: normalization_data_muscle.xlsx (12 sheets)\n")
+writeLines(capture.output(sessionInfo()),
+           file.path(config$data_dir, "sessionInfo_reports.txt"))
+
+cat("\n>> Reporting complete.\n")

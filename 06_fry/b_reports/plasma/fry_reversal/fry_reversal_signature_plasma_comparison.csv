@@ -1,0 +1,5 @@
+sig_col,source_contrast,test_contrast,set,n,expected,direction,consistent,interpretation,PValue,PValue.Mixed,sig_thresh_used,cor_within,circularity_r
+Pi.Val,Cancer,Training,signature_up,17,Down,Up,FALSE,Not significant,0.423536472198357,0.11633746545021179,0.05,0.3629728562875078,-0.08784168096988233
+Pi.Val,Cancer,Training,signature_down,0,Up,NA,NA,Set too small to test,NA,NA,0.05,0.3629728562875078,-0.08784168096988233
+P.Value,Cancer,Training,signature_up,20,Down,Down,TRUE,Not significant,0.6926484781758547,0.08246976252626337,0.05,0.3629728562875078,-0.08784168096988233
+P.Value,Cancer,Training,signature_down,7,Up,Up,TRUE,Not significant,0.38166169121594673,0.9597127883390426,0.05,0.3629728562875078,-0.08784168096988233

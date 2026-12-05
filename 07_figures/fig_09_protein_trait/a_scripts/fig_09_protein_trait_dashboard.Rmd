@@ -1,0 +1,254 @@
+---
+title: "Protein change vs trait change"
+output:
+  flexdashboard::flex_dashboard:
+    orientation: columns
+    vertical_layout: fill
+runtime: shiny
+---
+
+```{r setup, include=FALSE}
+# =============================================================================
+# fig_09_protein_trait_dashboard.Rmd
+# Interactive check of within-subject change: delta normalized protein
+# intensity (post - pre, log2) against delta phenotype trait (post - pre) in
+# CRC subjects with both time points.
+#
+#   Protein list : proteins significant in the chosen DA contrast at the chosen
+#                  threshold (p / Pi / FDR < 0.05) and direction (up / down)
+#   Scatter      : delta protein vs delta trait, least-squares line + 95% CI,
+#                  r and p (Pearson or Spearman); optional partial correlation
+#                  adjusting for delta blood_pct (muscle)
+#   Table        : the same protein against every trait (BH FDR across traits)
+#   Download     : the scatter as a print-size PDF (85 mm, journal single column)
+#
+# Run: open in RStudio and click "Run Document" (or rmarkdown::run()).
+# Inputs: 01_normalization/c_data/<tissue>/02_normalized_data_<tissue>.RDS
+#         03_differential_abundance/c_data/<tissue>/limma_results_all_<tissue>[_cv].xlsx
+# =============================================================================
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(shiny); library(flexdashboard); library(readxl); library(dplyr); library(tidyr)
+library(tibble); library(purrr); library(ggplot2); library(DT)
+
+root <- tryCatch(rprojroot::find_rstudio_root_file(), error = function(e) here::here())
+source(file.path(root, "07_figures/a_scripts/00_theme.R"))   # colors, FIG_PUB, theme_fig(), fig_pt()
+
+config <- list(
+  norm = c(Muscle = "01_normalization/c_data/muscle/02_normalized_data_muscle.RDS",
+           Plasma = "01_normalization/c_data/plasma/02_normalized_data_plasma.RDS"),
+  da   = c(Muscle = "03_differential_abundance/c_data/muscle/limma_results_all_muscle_cv.xlsx",   # blood-adjusted
+           Plasma = "03_differential_abundance/c_data/plasma/limma_results_all_plasma.xlsx"),
+  group       = "CRC",     # subjects whose change is correlated
+  pre         = "T1",
+  post        = "T2",
+  blood_col   = "blood_pct",
+  sig         = 0.05
+)
+
+CONTRASTS <- c("CRC+RET vs CRC" = "Training", "CRC vs CTL" = "Cancer", "CRC+RET vs CTL" = "Residual")
+THRESH    <- c("p < 0.05" = "P.Value", "\u03a0 < 0.05" = "Pi.Val", "FDR < 0.05" = "adj.P.Val")
+TRAITS <- c(   # base name -> label (unit)
+  weight_kg = "Body mass (kg)", BMI = "BMI (kg/m\u00b2)", fat_kg = "Fat mass (kg)",
+  fat_pct = "Body fat (%)", LBM_kg = "Lean body mass (kg)", ALM_kg = "Appendicular lean mass (kg)",
+  ALM_index = "ALM index (kg/m\u00b2)", grip_lbs = "Grip strength (lb)", chest_press_lbs = "Chest press (lb)",
+  leg_ext_lbs = "Leg extension (lb)", sts_max_pwr = "Sit-to-stand power (W)")
+ARM_COLS <- c(PLA = colors$blue_dark, CRE = colors$orange)   # as fig_s_phenotype
+
+# --- Data: per tissue, delta protein matrix + delta traits + DA tables ----------
+load_tissue <- function(tis) {
+  dal  <- readRDS(file.path(root, config$norm[[tis]]))
+  meta <- as_tibble(dal$metadata)
+  mat  <- as.matrix(dal$data)
+  ann  <- as_tibble(dal$annotation) %>% transmute(uniprot = uniprot_id, gene = coalesce(gene, uniprot_id))
+
+  crc  <- meta %>% filter(cancer == config$group, timepoint %in% c(config$pre, config$post))
+  paired <- crc %>% count(pid) %>% filter(n == 2) %>% pull(pid)
+  pre_ids  <- crc %>% filter(pid %in% paired, timepoint == config$pre)  %>% arrange(pid)
+  post_ids <- crc %>% filter(pid %in% paired, timepoint == config$post) %>% arrange(pid)
+  stopifnot(identical(pre_ids$pid, post_ids$pid))
+  d_prot <- mat[, post_ids$sample_id, drop = FALSE] - mat[, pre_ids$sample_id, drop = FALSE]
+  colnames(d_prot) <- pre_ids$pid
+
+  # traits are subject-level (pre_/post_ columns repeated on each sample row)
+  subj <- pre_ids %>% transmute(subject = pid, arm = supp)
+  for (tr in names(TRAITS)) {
+    pre_c <- paste0("pre_", tr); post_c <- paste0("post_", tr)
+    subj[[tr]] <- if (all(c(pre_c, post_c) %in% names(pre_ids))) pre_ids[[post_c]] - pre_ids[[pre_c]] else NA_real_
+  }
+  blood <- if (config$blood_col %in% names(meta)) post_ids[[config$blood_col]] - pre_ids[[config$blood_col]] else NULL
+  subj$d_blood <- if (is.null(blood)) NA_real_ else blood
+
+  sheets <- excel_sheets(file.path(root, config$da[[tis]]))
+  da <- map(set_names(intersect(unname(CONTRASTS), sheets)), function(sh)
+    read_excel(file.path(root, config$da[[tis]]), sheet = sh) %>%
+      dplyr::select(uniprot, any_of("gene"), logFC, P.Value, Pi.Val, adj.P.Val))
+
+  list(d_prot = d_prot, traits = subj, ann = ann, da = da,
+       has_blood = !all(is.na(subj$d_blood)))
+}
+DATA <- map(set_names(names(config$norm)), load_tissue)
+
+# --- Stats ----------------------------------------------------------------------
+# r and p for x vs y; with z, partial correlation (residualise both on z,
+# p from t with n - 3 df), as ppcor::pcor.test.
+cor_xy <- function(x, y, method = "pearson", z = NULL) {
+  ok <- complete.cases(x, y, if (is.null(z)) x else z)
+  x <- x[ok]; y <- y[ok]; n <- length(x)
+  if (n < 4 || sd(x) == 0 || sd(y) == 0) return(list(r = NA_real_, p = NA_real_, n = n, x = x, y = y))
+  if (is.null(z)) {
+    ct <- suppressWarnings(cor.test(x, y, method = method, exact = FALSE))
+    return(list(r = unname(ct$estimate), p = ct$p.value, n = n, x = x, y = y))
+  }
+  z <- z[ok]
+  if (method == "spearman") { x <- rank(x); y <- rank(y); z <- rank(z) }
+  rx <- resid(lm(x ~ z)); ry <- resid(lm(y ~ z))
+  r <- cor(rx, ry); tval <- r * sqrt((n - 3) / (1 - r^2))
+  list(r = r, p = 2 * pt(-abs(tval), df = n - 3), n = n, x = rx, y = ry)
+}
+fmt_p <- function(p) ifelse(is.na(p), "NA", ifelse(p < 0.001, "< 0.001", sprintf("= %.3f", p)))
+fmt_num <- function(x) formatC(x, digits = 2, format = "g")
+fmt_r <- function(r) ifelse(is.na(r), "NA", sub("^(-?)0\\.", "\\10.", sprintf("%.2f", r)))
+```
+
+Column {.sidebar data-width=300}
+-----------------------------------------------------------------------
+
+```{r inputs}
+selectInput("tissue", "Tissue", names(DATA), selected = "Muscle")
+selectInput("contrast", "Significant in (DA contrast)", CONTRASTS, selected = "Training")
+selectInput("thresh", "Significance threshold", THRESH, selected = "P.Value")
+selectInput("direction", "Direction (log2FC)", c("Up", "Down"), selected = "Up")
+selectizeInput("protein", "Protein", choices = NULL, options = list(placeholder = "No proteins"))
+selectInput("trait", "Trait (post \u2212 pre)", setNames(names(TRAITS), TRAITS), selected = "LBM_kg")
+radioButtons("method", "Correlation", c(Pearson = "pearson", Spearman = "spearman"), inline = TRUE)
+checkboxInput("by_arm", "Colour points by supplement arm", TRUE)
+conditionalPanel("input.tissue == 'Muscle'",
+  checkboxInput("adj_blood", "Adjust for \u0394 blood_pct (partial r)", FALSE))
+hr()
+helpText("Change = post \u2212 pre within subject (log2 normalized intensity; non-imputed).",
+         "Proteins are listed by p in the chosen contrast.")
+
+sig_tab <- reactive({
+  req(input$tissue, input$contrast, input$thresh, input$direction)
+  d <- DATA[[input$tissue]]
+  tab <- d$da[[input$contrast]]
+  req(tab)
+  tab %>% dplyr::select(-any_of("gene")) %>% left_join(d$ann, by = "uniprot") %>%
+    filter(.data[[input$thresh]] < config$sig,
+           if (input$direction == "Up") logFC > 0 else logFC < 0,
+           uniprot %in% rownames(d$d_prot)) %>%
+    arrange(P.Value)
+})
+observe({
+  tab <- sig_tab()
+  ch <- setNames(tab$uniprot, sprintf("%s  (log2FC %+.2f, p %s)", tab$gene, tab$logFC, fmt_p(tab$P.Value)))
+  updateSelectizeInput(session, "protein", choices = ch, selected = if (length(ch)) ch[[1]] else character(0),
+                       server = TRUE)
+})
+
+pair_data <- reactive({
+  req(input$tissue, input$protein)
+  d <- DATA[[input$tissue]]
+  req(input$protein %in% rownames(d$d_prot))
+  d$traits %>% mutate(d_prot = d$d_prot[input$protein, subject])
+})
+use_blood <- reactive(isTRUE(input$adj_blood) && input$tissue == "Muscle" && DATA[[input$tissue]]$has_blood)
+gene_of <- reactive({
+  a <- DATA[[input$tissue]]$ann; g <- a$gene[a$uniprot == input$protein]
+  if (length(g)) g[1] else input$protein
+})
+
+# R Markdown interactive documents render a download button straight from
+# downloadHandler() (downloadButton() + output$... does not show here)
+downloadHandler(
+  filename = function() sprintf("fig_09_%s_%s_%s%s.pdf", tolower(input$tissue), gene_of(), input$trait,
+                                if (use_blood()) "_bloodadj" else ""),
+  content = function(file) {
+    ggsave(file, make_scatter() + theme(legend.position = "right"), width = 85 / 25.4, height = 70 / 25.4,
+           units = "in", device = cairo_pdf)
+  },
+  outputArgs = list(label = "Download scatter (PDF, 85 mm)")
+)
+```
+
+Column {data-width=620}
+-----------------------------------------------------------------------
+
+### Change in protein vs change in trait
+
+```{r scatter}
+# base_pt: text size -- FIG_PUB sizes for the PDF, larger for the screen
+make_scatter <- function(base_pt = FIG_PUB$base_size, point = 1.8) {
+  df <- pair_data()
+  tr <- input$trait
+  validate(need(!all(is.na(df[[tr]])), "This trait is not available for this tissue."))
+  res <- cor_xy(df$d_prot, df[[tr]], input$method, if (use_blood()) df$d_blood else NULL)
+  validate(need(res$n >= 4, sprintf("Only %d subjects with both values.", res$n)))
+  ok <- complete.cases(df$d_prot, df[[tr]], if (use_blood()) df$d_blood else df$d_prot)
+  pts <- tibble(x = res$x, y = res$y, arm = df$arm[ok], subject = df$subject[ok])
+  rlab <- if (input$method == "pearson") "r" else "\u03c1"
+  lab <- sprintf("%s%s = %s,  p %s,  n = %d", if (use_blood()) "partial " else "", rlab, fmt_r(res$r),
+                 fmt_p(res$p), res$n)
+  xl <- if (use_blood()) sprintf("\u0394 %s (residual on \u0394 blood_pct)", gene_of())
+        else sprintf("\u0394 %s (log2 intensity, post \u2212 pre)", gene_of())
+  yl <- if (use_blood()) sprintf("\u0394 %s (residual)", TRAITS[[tr]]) else sprintf("\u0394 %s", TRAITS[[tr]])
+  ggplot(pts, aes(x, y)) +
+    geom_hline(yintercept = 0, linewidth = FIG_PUB$line, colour = "grey70", linetype = "dashed") +
+    geom_vline(xintercept = 0, linewidth = FIG_PUB$line, colour = "grey70", linetype = "dashed") +
+    geom_smooth(method = "lm", formula = y ~ x, se = TRUE, colour = "grey20", fill = "grey85",
+                linewidth = 0.5) +
+    { if (isTRUE(input$by_arm)) geom_point(aes(colour = arm), size = point, alpha = 0.9)
+      else geom_point(size = point, colour = "grey25", alpha = 0.9) } +
+    scale_colour_manual(values = ARM_COLS, name = NULL) +
+    labs(subtitle = lab, x = xl, y = yl) +
+    theme_fig() +
+    theme(axis.title = element_text(size = base_pt), axis.text = element_text(size = base_pt - 1),
+          plot.subtitle = element_text(size = base_pt, margin = margin(b = 4)),
+          legend.text = element_text(size = base_pt - 1),
+          legend.position = "bottom", legend.margin = margin(0, 0, 0, 0))
+}
+renderPlot({
+  make_scatter(base_pt = 14, point = 3) +
+    labs(title = sprintf("%s  |  %s", gene_of(), input$tissue)) +
+    theme(plot.title = element_text(size = 15, face = "bold"))
+})
+
+```
+
+Column {data-width=480}
+-----------------------------------------------------------------------
+
+### Selected protein
+
+```{r info}
+renderUI({
+  req(input$protein)
+  d  <- DATA[[input$tissue]]
+  da <- map_dfr(names(d$da), ~ d$da[[.x]] %>% filter(uniprot == input$protein) %>%
+                  transmute(Contrast = names(CONTRASTS)[match(.x, CONTRASTS)], log2FC = sprintf("%+.2f", logFC),
+                            p = fmt_num(P.Value), "\u03a0" = fmt_num(Pi.Val), FDR = fmt_num(adj.P.Val)))
+  tagList(
+    tags$p(tags$b(gene_of()), sprintf(" (%s)  \u2013  %s; %d paired CRC subjects (%s)", input$protein,
+                                      input$tissue, ncol(d$d_prot),
+                                      paste(names(table(d$traits$arm)), table(d$traits$arm), collapse = ", "))),
+    renderTable(da, digits = 3, striped = TRUE, spacing = "xs")
+  )
+})
+```
+
+### All traits for this protein
+
+```{r table}
+DT::renderDataTable({
+  df <- pair_data()
+  out <- map_dfr(names(TRAITS), function(tr) {
+    if (all(is.na(df[[tr]]))) return(NULL)
+    res <- cor_xy(df$d_prot, df[[tr]], input$method, if (use_blood()) df$d_blood else NULL)
+    tibble(trait = tr, Trait = TRAITS[[tr]], r = res$r, p = res$p, n = res$n)
+  }) %>% mutate(FDR = p.adjust(p, "BH"))
+  DT::datatable(out %>% dplyr::select(-trait), rownames = FALSE, selection = "single",
+                options = list(dom = "t", pageLength = 20, order = list(list(2, "asc")))) %>%
+    DT::formatRound(c("r"), 2) %>% DT::formatSignif(c("p", "FDR"), 2) %>%
+    DT::formatStyle("p", fontWeight = DT::styleInterval(0.05, c("bold", "normal")))
+})
+```

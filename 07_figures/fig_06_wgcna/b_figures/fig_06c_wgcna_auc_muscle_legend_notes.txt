@@ -1,0 +1,4 @@
+Legend notes for fig_06c_wgcna_auc_muscle (panel subtitles, not drawn in the figure)
+
+(a) Module discrimination (AUC): Muscle module eigengenes; AUC > 0.5 = higher in the first group named; filled = FDR < 0.05 (modules, BH within comparison) or permutation p < 0.05 (combined); CI: DeLong (independent) or subject bootstrap (paired)
+(b) ROC curves: Thin lines: single modules (in-sample), drawn in the direction of the difference (dashed = lower in the first group); black: ridge logistic model of all modules, leave-one-subject-out CV, 200 permutations

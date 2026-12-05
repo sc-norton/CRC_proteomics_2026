@@ -6,7 +6,19 @@
 # the saved normalization report data.
 
 # === INPUTS:  00_report_data.rds (from normalization script)
-# === OUTPUTS: plots, CSVs, and PDFs in report_dir / data_dir
+# === OUTPUTS (report_dir = b_reports/plasma), in pipeline order. Numbering
+# matches the muscle reports; 03_ (blood contamination report) has no plasma
+# equivalent -- plasma samples ARE blood.
+#   01_normalization_summary_plasma.pdf  p1: filtering, missingness, PCA raw/post
+#                                        p2: outlier diagnostics
+#   02_flagged_contaminants_plasma.xlsx  README + Keratin (only contaminant class)
+#   04_detection_proportion_plasma.xlsx  All proteins + filter-sensitive tabs
+#   05-07_ (proteoDA QC / norm reports) and 06b_norm_quality_scores (written by
+#          the normalization script)
+#   08_cv_report_plasma.pdf              p1: pre-normalization, p2: normalized
+# === OUTPUTS (data_dir = c_data/plasma):
+#   03_normalization_data_plasma.xlsx    all data/summary tables (see README sheet)
+#   sessionInfo_reports.txt
 
 # --- 0: Setup ------------------------------------------------------------
 setwd(rprojroot::find_rstudio_root_file())
@@ -80,6 +92,15 @@ build_output_path <- function(nm, base_dir) {
   return(out_dir)
 }
 
+# Write a list of plots to one PDF, one plot per page (all pages share size)
+save_multipage_pdf <- function(plots, filename, width, height) {
+  path <- file.path(config$report_dir, filename)
+  cairo_pdf(path, width = width, height = height, onefile = TRUE)
+  on.exit(dev.off())
+  walk(plots, print)
+  cat(sprintf(" Saved: %s (%d pages)\n", filename, length(plots)))
+}
+
 # --- 1b: Removed Sample Set (for bolding flagged labels) ------------------
 
 # Any sample present in raw data but absent from the final filtered/
@@ -116,16 +137,33 @@ recode_group_labels <- function(x) {
 # --- 2: Flagged Contaminants ---------------------------------------------
 
 # Plasma has a single contaminant class (keratin) rather than muscle's
-# HPA + blood-blacklist tiers, so there's no "all sources combined" summary
-# needed here -- flagged_contaminants already is the complete flagged set.
-write.csv(flagged_contaminants,
-          file.path(config$report_dir, "01_flagged_contaminants_plasma.csv"),
-          row.names = FALSE)
-cat("\n Saved flagged contaminant CSV to:", config$report_dir, "\n")
+# HPA + blood-blacklist tiers, so the workbook has one data tab (an "All" tab
+# would be identical). Built from dal_raw$annotation (post-deduplication),
+# matching the muscle workbook.
+contam_tabs <- list(
+  Keratin = dal_raw$annotation %>%
+    filter(is_keratin) %>%
+    mutate(filtered_by = "Keratin filter") %>%
+    relocate(filtered_by, .after = description) %>%
+    arrange(gene)
+)
+
+contam_readme <- tibble(
+  Sheet = names(contam_tabs),
+  n_proteins = map_int(contam_tabs, nrow),
+  Description = c(
+    "Keratins (description matches 'keratin'). Removed by the keratin filter. Plasma has no HPA or blood-blacklist tiers (plasma samples are blood)."
+  )
+)
+
+write_xlsx(c(list(README = contam_readme), contam_tabs),
+           file.path(config$report_dir, "02_flagged_contaminants_plasma.xlsx"))
+cat(" Saved: 02_flagged_contaminants_plasma.xlsx\n")
 
 # --- 3: Filter Log & Filtered Protein List --------------------------------
 
-write_csv(filter_log, file.path(config$report_dir, "02_filtering_effects_plasma.csv"))
+# filter_log / filtered_proteins -> Protein_Filter_Log / Filtered_Proteins
+# sheets of 03_normalization_data
 
 kept_uniprots    <- rownames(dal$data)
 removed_uniprots <- setdiff(dal_raw$annotation$uniprot_id, kept_uniprots)
@@ -143,12 +181,6 @@ filtered_proteins <- dal_raw$annotation %>%
     )
   )
 
-write_csv(filtered_proteins,
-          file.path(config$report_dir, "03_filtered_proteins_plasma.csv"))
-
-cat(" Saved: 02_filtering_effects_plasma.csv\n")
-cat(" Saved: 03_filtered_proteins_plasma.csv\n")
-
 # --- 4: Filter Plots -------------------------------------------------------
 
 make_filter_plot <- function(log, label) {
@@ -164,10 +196,7 @@ make_filter_plot <- function(log, label) {
     panel_border_theme
 }
 
-p_filter <- make_filter_plot(filter_log, "plasma")
-ggsave(file.path(config$report_dir, "04_filtering_plot_plasma.pdf"),
-       p_filter, width = 8, height = 5)
-cat(" Saved: 04_filtering_plot_plasma.pdf\n")
+p_filter <- make_filter_plot(filter_log, "plasma")   # -> 01_normalization_summary p1
 
 make_protein_missingness_plot <- function(df, label) {
   ggplot(df, aes(x = pct_missing)) +
@@ -251,9 +280,8 @@ make_pca_plot <- function(pca_res, meta, group_col, label, title_suffix, group_c
 }
 
 # --- 5: Outlier Diagnostics -------------------------------------------------
-
-write_csv(outlier_diag,
-          file.path(config$data_dir, "06_outlier_diagnostics_plasma.csv"))
+# outlier_diag -> Outlier_Diagnostics sheet of 03_normalization_data;
+# plots -> 01_normalization_summary p2
 
 miss_threshold  <- outlier_thresholds$miss_threshold
 delta_threshold <- outlier_thresholds$delta_threshold
@@ -308,12 +336,9 @@ p3 <- ggplot(outlier_diag, aes(x = reorder(sample_id, sample_median), y = sample
         legend.position = "none") +
   panel_border_theme
 
-ggsave(
-  file.path(config$report_dir, "06_outlier_diagnostic_plots_plasma.pdf"),
-  p1 + p2 + p3 + plot_layout(ncol = 1),
-  width = 10, height = 12
-)
-cat(" Saved: 06_outlier_diagnostic_plots_plasma.pdf\n")
+p_outliers <- (p1 + p2) / p3 +
+  plot_annotation(title = "Outlier Diagnostics",
+                  theme = theme(plot.title = element_text(size = 16, face = "bold")))
 
 # --- 6: CV Assessment -------------------------------------------------------
 
@@ -535,87 +560,49 @@ make_cv_violin <- function(cv_df, groups, label, n_boot = 2000) {
     scale_fill_manual(values   = GROUP_COLOURS[groups], guide = "none") +
     scale_colour_manual(values = GROUP_COLOURS[groups], guide = "none") +
     scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0.02, 0.2))) +
-    labs(x = NULL, y = "CV (%)", title = "Per-protein CV by group") +
+    labs(x = NULL, y = "CV (%)", title = "Per-protein CV by group", subtitle = label) +
     theme_minimal() +
     panel_border_theme
 }
 
-cv_violin_specs <- list(
-  list(data = cv_df_prenorm, groups = GROUPS_SURV, label = "pre-normalization",
-       file = "07_cv_violin_SURV_prenorm_plasma.pdf"),
-  list(data = cv_df_norm,    groups = GROUPS_SURV, label = "normalized",
-       file = "07_cv_violin_SURV_normalized_plasma.pdf"),
-  list(data = cv_df_prenorm, groups = GROUPS_CRE,  label = "pre-normalization",
-       file = "07_cv_violin_CRE_prenorm_plasma.pdf"),
-  list(data = cv_df_norm,    groups = GROUPS_CRE,  label = "normalized",
-       file = "07_cv_violin_CRE_normalized_plasma.pdf")
-)
-
-walk(cv_violin_specs, function(s) {
-  p <- make_cv_violin(s$data, s$groups, s$label)
-  ggsave(file.path(config$report_dir, s$file), p, width = 6, height = 6, device = cairo_pdf)
-  cat(sprintf(" Saved: %s\n", s$file))
-})
-
-# CV scatter plots
-cv_scatter_specs <- list(
-  list(data = cv_norm, x = "CRC_PRE", y = "CTL",      delta = "cv_delta_t1vctl", label = "normalized", n = 30),
-  list(data = cv_norm, x = "CRC_PRE", y = "CRC_POST", delta = "cv_delta_t1vt2",  label = "normalized", n = 30),
-  list(data = cv_raw,  x = "CRC_PRE", y = "CTL",      delta = "cv_delta_t1vctl", label = "raw",        n = 50),
-  list(data = cv_raw,  x = "CRC_PRE", y = "CRC_POST", delta = "cv_delta_t1vt2",  label = "raw",        n = 50)
-)
-
-walk(cv_scatter_specs, function(s) {
-  plot_name <- sprintf("08_cv_scatter_%s_v_%s_%s_plasma.pdf", s$x, s$y, s$label)
-  ggsave(
-    file.path(config$report_dir, plot_name),
-    make_cv_scatter(s$data, s$x, s$y,
-                    delta_col = s$delta,
-                    label     = s$label,
-                    n_label   = s$n),
-    width = 7, height = 6, device = cairo_pdf
-  )
-  cat(sprintf(" Saved: %s\n", plot_name))
-})
-
-# --- 6b: Combined CV Report (scatters above violin) -----------------------
-# Pairs each stage's two scatter plots (PRE vs CTL, PRE vs POST) side by
-# side above that stage's violin plot.
+# --- 6b: Combined CV Report (one page per data stage) ---------------------
+# Each page: the stage's two scatter plots (PRE vs CTL, PRE vs POST) side by
+# side above the stage's SURV-group and CRE/PLA-group violins.
 # NOTE: the "raw" scatter data (dal_raw, pre-filtering) and the
 # "pre-normalization" violin data (dal_prenorm, post-filtering/
 # pre-normalization) are paired here as the two "before normalization"
 # views, but come from two distinct upstream objects -- flagging in case
 # an exact-object match matters more than the conceptual pairing.
 
-make_cv_report <- function(cv_wide, cv_violin_df, groups, stage_label, n_label,
-                           scatter_heights = c(1, 1)) {
-  
-  scatter_subtitle <- sub("^[A-Za-z0-9]+,\\s*", "", stage_label)
+make_cv_report <- function(cv_wide, cv_violin_df, stage_label, scatter_label,
+                           n_label, page_title) {
   
   p_scatter_ctl <- make_cv_scatter(cv_wide, "CRC_PRE", "CTL",
                                    delta_col = "cv_delta_t1vctl",
-                                   label = scatter_subtitle, n_label = n_label)
+                                   label = scatter_label, n_label = n_label)
   p_scatter_post <- make_cv_scatter(cv_wide, "CRC_PRE", "CRC_POST",
                                     delta_col = "cv_delta_t1vt2",
-                                    label = scatter_subtitle, n_label = n_label)
-  p_violin <- make_cv_violin(cv_violin_df, groups, stage_label)
+                                    label = scatter_label, n_label = n_label)
+  p_violin_surv <- make_cv_violin(cv_violin_df, GROUPS_SURV,
+                                  sprintf("CTL / CRC, %s", stage_label))
+  p_violin_cre  <- make_cv_violin(cv_violin_df, GROUPS_CRE,
+                                  sprintf("CRE / PLA, %s", stage_label))
   
-  (p_scatter_ctl + p_scatter_post) / p_violin +
-    plot_layout(heights = scatter_heights)
+  (p_scatter_ctl + p_scatter_post) / (p_violin_surv + p_violin_cre) +
+    plot_annotation(title = page_title,
+                    theme = theme(plot.title = element_text(size = 16, face = "bold")))
 }
 
-cv_report_normalized <- make_cv_report(cv_norm, cv_df_norm, GROUPS_SURV,
-                                       stage_label = "SURV, normalized", n_label = 30)
-cv_report_prenorm <- make_cv_report(cv_raw, cv_df_prenorm, GROUPS_SURV,
-                                    stage_label = "SURV, pre-normalization", n_label = 30)
+cv_report_pages <- list(
+  make_cv_report(cv_raw, cv_df_prenorm,
+                 stage_label = "pre-normalization", scatter_label = "raw",
+                 n_label = 30, page_title = "Per-protein CV: Pre-Normalization"),
+  make_cv_report(cv_norm, cv_df_norm,
+                 stage_label = "normalized", scatter_label = "normalized",
+                 n_label = 30, page_title = "Per-protein CV: Normalized")
+)
 
-ggsave(file.path(config$report_dir, "14_cv_report_SURV_normalized_plasma.pdf"),
-       cv_report_normalized, width = 12, height = 12, device = cairo_pdf)
-ggsave(file.path(config$report_dir, "14_cv_report_SURV_prenorm_plasma.pdf"),
-       cv_report_prenorm, width = 12, height = 12, device = cairo_pdf)
-
-cat(" Saved: 14_cv_report_SURV_normalized_plasma.pdf\n")
-cat(" Saved: 14_cv_report_SURV_prenorm_plasma.pdf\n")
+save_multipage_pdf(cv_report_pages, "08_cv_report_plasma.pdf", width = 13, height = 13)
 
 # --- 7: Protein Assessment -----------------------------------------------
 
@@ -626,11 +613,7 @@ protein_summary <- tibble(
   Incomplete = sum(miss_pct_final > 0)
 )
 
-write.csv(protein_summary,
-          file.path(config$data_dir, "11_protein_report_plasma.csv"),
-          row.names = FALSE)
-cat(" Saved: 11_protein_report_plasma.csv\n")
-print(protein_summary)
+print(protein_summary)   # -> Final_Protein_Summary sheet of 03_normalization_data
 
 # --- 8: Sample Assessment -------------------------------------------------
 
@@ -673,16 +656,7 @@ compute_sample_report <- function(meta) {
 
 sample_report <- compute_sample_report(dal$metadata)
 
-write.csv(sample_report,
-          file.path(config$report_dir, "12_sample_report_plasma.csv"),
-          row.names = FALSE)
-cat(" Saved: 12_sample_report_plasma.csv\n")
-print(sample_report)
-
-writeLines(capture.output(sessionInfo()),
-           file.path(config$data_dir, "sessionInfo_reports.txt"))
-
-cat("\n>> Reporting complete.\n")
+print(sample_report)   # -> Final_Sample_Summary sheet of 03_normalization_data
 
 # --- 9: Combined Normalization Summary -------------------------------------
 cat("\n>> 9 - Combined normalization summary\n")
@@ -701,22 +675,38 @@ p_pca_raw    <- make_pca_plot(pca_raw, dal_raw$metadata, "cancer_time", "plasma"
 p_pca_norm   <- make_pca_plot(pca_postnorm, dal$metadata, "cancer_time", "plasma",
                               "PCA — Post-Normalization", group_colors = pca_group_colors)
 
-# Individual saves
-ggsave(file.path(config$report_dir, "09_protein_missingness_plasma.pdf"), p_protmiss, width = 7, height = 5)
-ggsave(file.path(config$report_dir, "09_pca_raw_plasma.pdf"), p_pca_raw, width = 6, height = 5)
-ggsave(file.path(config$report_dir, "09_pca_postnorm_plasma.pdf"), p_pca_norm, width = 6, height = 5)
-ggsave(file.path(config$report_dir, "09_sample_missingness_plasma.pdf"), p_samplemiss, width = 10, height = 5)
-
-# Combined single PDF
+# Page 1: filtering, missingness, PCA; page 2: outlier diagnostics
 combined <- (p_filter + p_protmiss) /
   (p_pca_raw + p_pca_norm) /
   p_samplemiss +
-  plot_layout(heights = c(1, 1, 1))
+  plot_layout(heights = c(1, 1, 1)) +
+  plot_annotation(title = "Normalization Summary",
+                  theme = theme(plot.title = element_text(size = 16, face = "bold")))
 
-ggsave(file.path(config$report_dir, "10_normalization_summary_plasma.pdf"),
-       combined, width = 14, height = 20)
+save_multipage_pdf(list(combined, p_outliers),
+                   "01_normalization_summary_plasma.pdf", width = 14, height = 18)
 
-cat(" Saved: 10_normalization_summary_plasma.pdf (+ individual panels)\n")
+# --- 9b: Detection Proportion Workbook -------------------------------------
+cat("\n>> 9b - Detection proportion workbook\n")
+
+stopifnot("detection_proportion missing from report_data -- re-run 01_normalization_plasma_FINAL.R" =
+            !is.null(report_data$detection_proportion))
+
+detection_readme <- tibble(
+  Sheet = c("All_Proteins", "Filter_Sensitive"),
+  n_proteins = c(nrow(report_data$detection_proportion),
+                 nrow(report_data$detection_filter_sensitive)),
+  Description = c(
+    "Per-protein detection counts/proportions by cancer_time group (after keratin filtering, before the missingness filter), with pass/fail for >=50% in every group vs >=5 in any group, and detection_category.",
+    "Proteins where the two missingness rules disagree (filter_disagreement = TRUE), sorted by detection_range."
+  )
+)
+
+write_xlsx(list(README           = detection_readme,
+                All_Proteins     = report_data$detection_proportion,
+                Filter_Sensitive = report_data$detection_filter_sensitive),
+           file.path(config$report_dir, "04_detection_proportion_plasma.xlsx"))
+cat(" Saved: 04_detection_proportion_plasma.xlsx\n")
 
 # --- 10: Combined Normalization Data Excel ---------------------------------
 cat("\n>> 10 - Combined normalization_data.xlsx\n")
@@ -804,6 +794,11 @@ normalization_data_workbook <- list(
 )
 
 write_xlsx(normalization_data_workbook,
-           file.path(config$data_dir, "normalization_data_plasma.xlsx"))
+           file.path(config$data_dir, "03_normalization_data_plasma.xlsx"))
+cat(" Saved: 03_normalization_data_plasma.xlsx\n")
 
-cat(" Saved: normalization_data_plasma.xlsx (11 sheets)\n")
+writeLines(capture.output(sessionInfo()),
+           file.path(config$data_dir, "sessionInfo_reports.txt"))
+
+cat("\n>> Reporting complete.\n")
+

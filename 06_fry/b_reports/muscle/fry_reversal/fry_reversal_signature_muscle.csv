@@ -1,0 +1,3 @@
+sig_col,source_contrast,test_contrast,set,n,expected,direction,consistent,interpretation,PValue,PValue.Mixed,sig_thresh_used,cor_within,circularity_r
+Pi.Val,Cancer,Training,signature_up,32,Down,Up,FALSE,Not significant,0.5166713274407282,0.04163592779203478,0.05,0.28235848717857803,-0.04605167782701757
+Pi.Val,Cancer,Training,signature_down,15,Up,Up,TRUE,Not significant,0.37711432439260983,0.7690142008296041,0.05,0.28235848717857803,-0.04605167782701757
