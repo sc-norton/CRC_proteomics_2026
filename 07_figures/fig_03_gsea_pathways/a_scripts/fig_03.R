@@ -17,8 +17,8 @@
 #         (04_pathway_analysis/a_scripts/02_gsea_pathway_consolidation_FINAL.R)
 #         07_figures/fig_04_reversal/a_scripts/fig_04_panel_B_pathway.R
 #         (pathway_label_map: short Hallmark names, as fig_99)
-# Output: 07_figures/fig_03_gsea_dotplot/b_figures/fig_03.pdf/.png
-#         07_figures/fig_03_gsea_dotplot/c_data/fig_03_data.xlsx
+# Output: 07_figures/fig_03_gsea_pathways/b_figures/fig_03.pdf/.png
+#         07_figures/fig_03_gsea_pathways/c_data/fig_03_data.xlsx
 #
 # Uses the shared publication layer in 00_theme.R (built at print size).
 # =============================================================================
@@ -33,8 +33,8 @@ source("07_figures/a_scripts/00_theme.R")   # colors, theme_fig(), fig_with_titl
 config <- list(
   gsea_data    = "04_pathway_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds",
   label_script = "07_figures/fig_04_reversal/a_scripts/fig_04_panel_B_pathway.R",
-  fig_dir      = "07_figures/fig_03_gsea_dotplot/b_figures",
-  data_dir     = "07_figures/fig_03_gsea_dotplot/c_data",
+  fig_dir      = "07_figures/fig_03_gsea_pathways/b_figures",
+  data_dir     = "07_figures/fig_03_gsea_pathways/c_data",
   gsea_group   = "SURV",
   fdr          = 0.05
 )

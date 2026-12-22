@@ -189,7 +189,7 @@ This step asks whether training reverses the cancer signature, as one pre-specif
 |---|---|---|
 | 1 | `fig_01_summary` | Proteome summary: coverage, differentially abundant proteins (DAPs) per contrast at each threshold, significant GSEA pathways, UpSet of contrast overlap, within-group CV |
 | 2 | `fig_02_volcano_heat` | Volcano plots (both tissues, three contrasts) and union heatmaps of significant proteins |
-| 3 | `fig_03_gsea_dotplot` | Top GSEA pathways per contrast, muscle and plasma |
+| 3 | `fig_03_gsea_pathways` | Top GSEA pathways per contrast, muscle and plasma |
 | 4 | `fig_04_reversal` | Reversal of the cancer signature: protein logFC concordance with quadrant ORA, pathway NES concordance, fry reversal test |
 | 5 | `fig_05_wgcna` | WGCNA modules: size, eigengene trajectories with contrast brackets, top GO terms, hub proteins |
 | 6 | `fig_06_wgcna_traits` | Module eigengene–trait correlation heatmap |

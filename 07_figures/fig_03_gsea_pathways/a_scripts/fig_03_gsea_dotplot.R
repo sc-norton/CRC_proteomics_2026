@@ -33,8 +33,8 @@ config <- list(
   # fig_02_supp.R both reference the wrong (nonexistent) "_consolidated"
   # filename; this uses what 02_gsea_pathway_consolidation.R actually saves.
   gsea_data = "03_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds",
-  fig_dir   = "04_figures/fig_03_gsea_dotplot/b_figures",
-  data_dir  = "04_figures/fig_03_gsea_dotplot/c_data"
+  fig_dir   = "04_figures/fig_03_gsea_pathways/b_figures",
+  data_dir  = "04_figures/fig_03_gsea_pathways/c_data"
 )
 dir.create(config$fig_dir,  showWarnings = FALSE, recursive = TRUE)
 dir.create(config$data_dir, showWarnings = FALSE, recursive = TRUE)
