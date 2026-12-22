@@ -25,7 +25,7 @@
 !07_figures/fig_05_wgcna/
 !07_figures/fig_06_wgcna_traits/
 
-# WGCNA: plasma network is not in the manuscript (kept locally only)
+# WGCNA
 05_wgcna/*/plasma/
 
 # Sensitivity analyses (not reported in the manuscript; kept locally only)
