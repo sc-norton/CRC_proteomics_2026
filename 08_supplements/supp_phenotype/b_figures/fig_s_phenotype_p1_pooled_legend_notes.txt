@@ -1,0 +1,4 @@
+Legend notes for fig_s_phenotype_p1_pooled (panel subtitles, not drawn in the figure)
+
+(a) Body composition: Pooled CRE + PLA (n = 17). Bars = model-estimated mean ± 95% CI; points/lines = individual participants
+(a) Body composition: By supplement arm (PLA n = 8, CRE n = 9). Bars = model-estimated mean ± 95% CI; points/lines = individual participants

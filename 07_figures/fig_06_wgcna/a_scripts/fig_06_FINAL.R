@@ -4,7 +4,8 @@
 #
 #   A  Module size (proteins per module)
 #   B  Eigengene trajectory: mean +/- SE for CTL, CRC, CRC+RET; brackets for
-#      eigengene contrasts with p < 0.05 (05_wgcna mixed-model contrasts)
+#      eigengene contrasts with FDR < 0.05 (05_wgcna mixed-model contrasts,
+#      BH across modules within contrast)
 #   C  Top non-redundant GO terms per module (05_wgcna ORA, FDR < 0.05)
 #   D  Hub proteins per module (highest kME in own module)
 #
@@ -62,7 +63,7 @@ FIG6 <- list(
   term_chars   = 50,     # truncate GO term labels longer than this
   jaccard_max  = 0.5,    # drop a term sharing > this fraction of genes with a kept one
   n_hubs       = 5,      # hub proteins per module (panel D)
-  bracket_p    = 0.05,   # draw eigengene contrast brackets below this p
+  bracket_p    = 0.05,   # draw eigengene contrast brackets below this FDR (p_adj)
   # Row / column delineation -- one switch:
   #   "boxes" = every module x panel cell gets a light fill + thin border,
   #             with faint value gridlines (rows and columns both read as cells)
@@ -89,7 +90,7 @@ BRACKET_SPEC <- tribble(
 
 PANEL_TITLES_F6 <- list(
   A = c("Modules",               "Proteins per module"),
-  B = c("Eigengenes",            "Mean \u00b1 SE;\nbrackets p < 0.05"),
+  B = c("Eigengenes",            "Mean \u00b1 SE;\nbrackets FDR < 0.05"),
   C = c("Top GO:BP terms (ORA)",    sprintf("Top %d non-redundant terms, FDR < 0.05", FIG6$n_terms)),
   D = c("Hub proteins",          sprintf("Top %d by kME", FIG6$n_hubs))
 )
@@ -125,6 +126,7 @@ traj <- rd$me_long %>%
          group  = factor(group, levels = names(GROUP_LABELS)),
          x      = as.integer(group))
 
+# bracket labels show p_adj = BH FDR across modules within contrast (05_wgcna 6b)
 fmt_p <- function(p) ifelse(p < 0.001, "p < 0.001", sprintf("p = %.3f", p))
 
 brackets <- rd$mc_long %>%
@@ -392,7 +394,7 @@ write_xlsx(list(
   README = tibble(Note = c(
     sprintf("Figure 6 (%s): WGCNA modules from the blood-adjusted network (05_wgcna). Rows = modules, largest first; grey (unassigned) omitted.", config$tissue),
     "Panel_A_Module_Size: proteins assigned to each module.",
-    sprintf("Panel_B_Trajectory: eigengene mean +/- SE per group (%s). Panel_B_Contrasts: eigengene mixed-model contrasts (estimate_oriented follows the limma contrast direction); brackets drawn where p_adj < %.2f.",
+    sprintf("Panel_B_Trajectory: eigengene mean +/- SE per group (%s). Panel_B_Contrasts: eigengene mixed-model contrasts (estimate_oriented follows the limma contrast direction); p.value = raw p, p_adj = BH FDR across modules within contrast; brackets drawn where p_adj < %.2f.",
             paste(GROUP_LABELS, collapse = ", "), FIG6$bracket_p),
     sprintf("Panel_C_GO_Terms: GO ORA per module (05_wgcna), FDR < 0.05; top %d by FDR after dropping terms with gene-set Jaccard > %.1f vs a higher-ranked kept term. plot_label = name on the plot (short names from fig_06_term_labels.R; truncated at %d characters); Description = full GO name.",
             FIG6$n_terms, FIG6$jaccard_max, FIG6$term_chars),

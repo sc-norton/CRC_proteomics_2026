@@ -1,5 +1,0 @@
-Legend notes for fig_05_plasma (panel subtitles, not drawn in the figure)
-
-(a) Protein concordance: Plasma; log2FC in both contrasts (n = 341; Spearman ρ = -0.07); colour = contrast(s) with Π < 0.05, shade = strictest tier (FDR, Π); bars = GO:BP ORA on each quadrant's proteins, FDR < 0.05, top 5 non-redundant
-(b) Pathway concordance: GSEA NES, Hallmark and GO Slim, FDR < 0.05 in either contrast (n = 4; Spearman ρ = -1.00)
-(c) Signature reversal (fry): Cancer signature (CRC vs CTL, Π or p < 0.05) tested on CRC+RET vs CRC; within-subject r = 0.36

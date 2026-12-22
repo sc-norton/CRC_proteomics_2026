@@ -1,7 +1,0 @@
-Legend notes for fig_02_alt (panel subtitles, not drawn in the figure)
-
-(a) Coverage: Proteins quantified
-(b) Differential abundance: DAPs per contrast; shade = strictest threshold passed
-(c) Pathway enrichment: GSEA, non-redundant pathways, FDR < 0.05
-(d) Contrast overlap: Π < 0.05 DAPs shared between contrasts
-(e) Within-group variability: Per-protein CV, median [95% CI]

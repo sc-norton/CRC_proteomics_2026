@@ -106,7 +106,7 @@ FIG_PUB <- list(
   # captions go in the manuscript, not the image: subtitles are not drawn and
   # are written to <stem>_legend_notes.txt by fig_save() to draft the legend from
   show_subtitles = FALSE,
-  letter_case    = "lower",          # panels labelled a-f
+  letter_case    = "upper",          # panels labelled a-f
   max_panels     = 6,
   width_mm       = c(80, 180),       # single column to full page
   max_mb         = 10,

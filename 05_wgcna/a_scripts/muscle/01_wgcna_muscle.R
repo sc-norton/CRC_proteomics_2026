@@ -510,26 +510,27 @@ test_me_group <- function(module_name) {
   fit <- lmerTest::lmer(fm, data = df)
   anova_tab <- anova(fit) %>% as_tibble(rownames = "term") %>% dplyr::mutate(module = module_name)
   pairwise <- emmeans::emmeans(fit, specs = config$group_col) %>%
-    pairs() %>% as_tibble() %>% dplyr::mutate(module = module_name)
+    pairs(adjust = "none") %>% as_tibble() %>% dplyr::mutate(module = module_name)   # raw p; BH below
   list(anova = anova_tab, pairwise = pairwise)
 }
 
-me_group_tests <- map(colnames(MEs), test_me_group)
+# grey = unassigned proteins, not a module -- excluded from the tests and
+# from the multiple-testing families below
+me_group_tests <- map(setdiff(colnames(MEs), "grey"), test_me_group)
 me_group_anova <- map_dfr(me_group_tests, "anova") %>%
   dplyr::mutate(p_adj = p.adjust(`Pr(>F)`, method = config$fdr_method))
 me_group_pairwise <- map_dfr(me_group_tests, "pairwise")
-# p.value here is ALREADY Tukey HSD-adjusted -- emmeans::pairs() defaults
-# to adjust = "tukey" (no adjust= argument was passed above), correcting
-# for the 3-way pairwise family WITHIN each module. Applying a second,
-# unrelated BH correction on top of an already-adjusted p-value would
-# stack two different correction philosophies and be needlessly
-# conservative. Per project decision, Tukey alone is the correction used
-# for significance calls on these pairwise contrasts -- p_adj is kept as
-# a passthrough (not a second adjustment) so downstream code that reads
-# $p_adj (mc_long, trajectory_brackets, Panel B's bold/sig flag) doesn't
-# need to change what column it looks at.
+# MULTIPLE TESTING: p.value is the RAW p for each module x contrast
+# (pairs(adjust = "none")). p_adj = BH across modules WITHIN each contrast
+# (one family per contrast: all modules' CRC vs CTL, all modules' CRC+RET vs
+# CTL, all modules' CRC+RET vs CRC) -- the same correction as module fry (6d)
+# and module AUC (6f), so eigengene and protein-level calls are comparable.
+# A single correction (BH on raw p), not Tukey within module + BH on top.
+# Downstream code (mc_long sig, Figure 6 brackets) reads p_adj.
 me_group_pairwise <- me_group_pairwise %>%
-  dplyr::mutate(p_adj = p.value)
+  dplyr::group_by(contrast) %>%
+  dplyr::mutate(p_adj = p.adjust(p.value, method = config$fdr_method)) %>%
+  dplyr::ungroup()
 
 write_xlsx(
   list(anova = me_group_anova, pairwise_contrasts = me_group_pairwise),
@@ -607,7 +608,7 @@ if (nrow(me_contrast) != n_expected) {
 
 mc_long <- me_contrast %>%
   dplyr::mutate(
-    label = sprintf("%.2f\n(%.3f)", estimate_oriented, p.value),
+    label = sprintf("%.2f\n(%.3f)", estimate_oriented, p_adj),   # estimate (FDR)
     sig   = p_adj < 0.05
   )
 
@@ -619,7 +620,7 @@ p_mc <- ggplot(mc_long, aes(x = named_contrast, y = module, fill = estimate_orie
   scale_x_discrete(labels = contrast_display_labels[levels(mc_long$named_contrast)]) +
   labs(x = NULL, y = NULL, fill = "\u0394 ME",
        title = paste("Module eigengene vs. contrast \u2014", config$tissue),
-       subtitle = "lmer estimate (p); subject-blocked; black outline = Tukey p < 0.05") +
+       subtitle = "lmer estimate (FDR); subject-blocked; BH across modules within contrast; black outline = FDR < 0.05") +
   theme_cr() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
@@ -634,13 +635,13 @@ dev.off()
 p_mc_r <- ggplot(mc_long, aes(x = named_contrast, y = module, fill = r_equiv)) +
   geom_tile(color = "white") +
   geom_tile(data = filter(mc_long, sig), fill = NA, color = "black", linewidth = 1) +
-  geom_text(aes(label = sprintf("%.2f\n(%.3f)", r_equiv, p.value)), size = 2.5) +
+  geom_text(aes(label = sprintf("%.2f\n(%.3f)", r_equiv, p_adj)), size = 2.5) +
   scale_fill_gradient2(low = colors$blue, mid = "white", high = colors$red,
                        midpoint = 0, limits = c(-1, 1)) +
   scale_x_discrete(labels = contrast_display_labels[levels(mc_long$named_contrast)]) +
   labs(x = NULL, y = NULL, fill = "r (equiv.)",
        title = paste("Module eigengene vs. contrast —", config$tissue),
-       subtitle = "r from lmer t (p); subject-blocked; black outline = Tukey p < 0.05") +
+       subtitle = "r from lmer t (FDR); subject-blocked; BH across modules within contrast; black outline = FDR < 0.05") +
   theme_cr() +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 

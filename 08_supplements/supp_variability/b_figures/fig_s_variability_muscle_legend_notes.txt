@@ -1,0 +1,10 @@
+Legend notes for fig_s_variability_muscle (panel subtitles, not drawn in the figure)
+
+(a) Protein CV: Within-group, geometric CV
+(b) Mean–variance: Within-group SD vs abundance
+(c) Missing values: Per protein vs abundance
+(d) Sample intensity distributions: 35 samples (CTL 10, CRC 12, CRC+RET 13); normalized log2 intensities, not imputed
+(f) Proteins quantified: Per sample; dashed = all proteins
+(g) Sample agreement: Median correlation with own group; dashed = median − 3 MAD
+(e) Sample–sample correlation: Ordered by group, then participant
+(d) Sample intensity distributions: 29 samples (CTL 7, CRC 12, CRC+RET 10); normalized log2 intensities, not imputed

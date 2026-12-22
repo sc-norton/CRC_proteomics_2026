@@ -1,0 +1,9 @@
+Legend notes for fig_s_wgcna_muscle (panel subtitles, not drawn in the figure)
+
+(a) Scale-free topology: Signed network; dashed = R² 0.85 target; β = 9 selected
+(b) Mean connectivity: Per protein, at each power
+(c) Protein clustering and modules: 1 − TOM, average linkage; 8 dynamic-tree-cut modules merged to 7 (cut height 0.25, min size 30); grey = unassigned
+(d) Module preservation: CRC-only vs whole dataset; dashed = Z 2 and 10
+(e) Preservation median rank: Lower = better preserved; size-independent
+(a) Scale-free topology: Signed network; dashed = R² 0.80 target; β = 8 selected
+(c) Protein clustering and modules: 1 − TOM, average linkage; 4 dynamic-tree-cut modules merged to 4 (cut height 0.25, min size 15); grey = unassigned

@@ -4,8 +4,8 @@
 # (muscle = main figure; TISSUE <- "plasma" builds the same figure for plasma)
 #
 #   a  Protein concordance: log2FC CRC vs CTL (x) against log2FC CRC+RET vs CRC
-#      (y), axes through the origin. Colour = contrast(s) with Pi < 0.05,
-#      shade = strictest tier (FDR > Pi; Fig 2 scheme). GO:BP ORA bars for each
+#      (y), axes through the origin. Colour = contrast(s) with Pi < 0.05;
+#      gene labels in bold = FDR < 0.05 in either contrast. GO:BP ORA bars for each
 #      quadrant's proteins sit directly against that quadrant's outer edge
 #      (left = x < 0 quadrants, right = x > 0; top = y > 0, bottom = y < 0);
 #      the whole panel is one plot in data coordinates so the edges meet.
@@ -46,7 +46,7 @@ OUT_SFX    <- if (TISSUE == "muscle") "" else paste0("_", TISSUE)   # muscle kee
 config <- list(
   limma_xlsx   = c(muscle = "03_differential_abundance/c_data/muscle/limma_results_all_muscle_cv.xlsx",   # blood-adjusted
                    plasma = "03_differential_abundance/c_data/plasma/limma_results_all_plasma.xlsx")[[TISSUE]],
-  gsea_data    = "XX_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds",
+  gsea_data    = "04_pathway_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds",
   fry_dir      = file.path("06_fry/c_data", TISSUE, "fry_reversal"),   # 06_fry/a_scripts/<tissue>/01_fry_analysis_<tissue>_FINAL.R
   label_script = "07_figures/fig_05_reversal/a_scripts/fig_05_panel_B_pathway.R",   # pathway_label_map
   go_snapshot  = "00_input/resources/orgHs_GO_BP_snapshot",   # used only if clusterProfiler is missing
@@ -77,20 +77,11 @@ SIG_CATS  <- c("Both", "CRC vs CTL only", "CRC+RET vs CRC only", "Neither")
 VIVID <- TRUE   # TRUE = saturated palette (colors$*_vivid in 00_theme.R); FALSE = original muted palette
 SIG_PAL <- if (VIVID) setNames(c(colors$green_vivid, colors$blue_vivid, colors$red_vivid, "#9E9E9E"), SIG_CATS) else
                       setNames(c("#4E8B6F", "#2471A3", "#C0392B", "#9E9E9E"), SIG_CATS)   # as fig_05_style.R pal_shared
-SIG_SHADES <- if (VIVID) list(   # dark (FDR) -> base (Pi)
-  "Both"                = c(colors$green_vivid_dark, colors$green_vivid),
-  "CRC vs CTL only"     = c(colors$blue_vivid_dark,  colors$blue_vivid),
-  "CRC+RET vs CRC only" = c(colors$red_vivid_dark,   colors$red_vivid)
-) else list(                     # Fig 2 scheme
-  "Both"                = c(colors$green_dark, colors$green),
-  "CRC vs CTL only"     = c(colors$blue_dark,  colors$blue),
-  "CRC+RET vs CRC only" = c(colors$red_dark,   colors$red)
-)
 # fill transparencies (higher = stronger colour)
 ALPHA <- if (VIVID) list(tint = 0.10, bar = 0.55, bar_ns = 0.15, point = 1.0) else
                     list(tint = 0.07, bar = 0.30, bar_ns = 0.10, point = 0.9)
-POINT_PAL <- c(unlist(lapply(names(SIG_SHADES), function(k) setNames(SIG_SHADES[[k]], paste(k, TIERS, sep = "|")))),
-               Neither = "grey80")   # non-significant points (panel a), lighter than SIG_PAL grey
+POINT_PAL <- c(SIG_PAL[SIG_CATS[1:3]],   # one colour per category (no FDR/Pi shading)
+               Neither = "grey80")        # non-significant points (panel a), lighter than SIG_PAL grey
 
 # Quadrants: x = CRC vs CTL, y = CRC+RET vs CRC
 QUADS <- tribble(
@@ -125,7 +116,7 @@ prot <- inner_join(
                          TRUE ~ "Neither"),
          sig = factor(sig, levels = SIG_CATS),
          tier = factor(TIERS[pmin(match(tier_CRC, TIERS), match(tier_RET, TIERS), na.rm = TRUE)], levels = TIERS),
-         point_col = if_else(sig == "Neither", "Neither", paste(sig, tier, sep = "|")),
+         point_col = as.character(sig),
          # ORA identifier: Ensembl where the DA table has it (muscle), else UniProt (isoform suffix dropped)
          ora_id = if (ORA_KEY == "ENSEMBL") Ensembl else sub("-\\d+$", "", uniprot),
          q = case_when(logFC_CRC < 0 & logFC_RET > 0 ~ "TL", logFC_CRC > 0 & logFC_RET > 0 ~ "TR",
@@ -339,7 +330,8 @@ panel_a <- function() {
            label = sprintf("%s\n%d of %d sig.", kind, n_sig, n_total))
   lab_df <- prot %>% filter(sig != "Neither") %>%
     mutate(score = pmax(-log10(P.Value_CRC), -log10(P.Value_RET)), dir = sign(logFC_CRC)) %>%
-    group_by(sig, dir) %>% slice_max(score, n = N_GENE_LAB, with_ties = FALSE) %>% ungroup()
+    group_by(sig, dir) %>% slice_max(score, n = N_GENE_LAB, with_ties = FALSE) %>% ungroup() %>%
+    mutate(face = if_else(tier == TIERS[1], "bold.italic", "italic"))   # bold = FDR < 0.05 in either contrast
   txt <- fig_pt(FIG_PUB$small_size); txt_s <- fig_pt(5.5)
 
   ggplot() +
@@ -364,7 +356,7 @@ panel_a <- function() {
              label = "log[2]*FC~'CRC vs CTL \u2192'", parse = TRUE) +
     annotate("text", x = 0, y = L + tk * 1.2, vjust = 0, size = txt,
              label = "log[2]*FC~'CRC+RET vs CRC \u2191'", parse = TRUE) +
-    geom_text_repel(data = lab_df, aes(logFC_CRC, logFC_RET, label = gene), size = txt_s, fontface = "italic",
+    geom_text_repel(data = lab_df, aes(logFC_CRC, logFC_RET, label = gene, fontface = face), size = txt_s,
                     max.overlaps = 30, box.padding = 0.25, point.padding = 0.1, min.segment.length = 0,
                     segment.size = 0.2, segment.colour = "grey50", seed = 26,
                     xlim = c(-L, L), ylim = c(-L, L)) +
@@ -487,16 +479,12 @@ panel_fry_one <- function(cr) {
 panel_fry <- function() wrap_plots(map(names(FRY_CRIT), panel_fry_one), ncol = 1) &
   theme(plot.margin = margin(2, 4, 2, 10))   # room for the y titles at the column edge
 
-# Shared colour / shade key for a and b
+# Shared colour key for a and b
 key_plot <- function() {
   df <- tibble(x = 1, y = 1, sig = factor(SIG_CATS[1:3], levels = SIG_CATS[1:3]))
-  dt <- tibble(x = 1, y = 1, tier = factor(TIERS, levels = TIERS))
   p <- ggplot() +
     geom_point(data = df, aes(x, y, colour = sig), size = 2) +
-    geom_point(data = dt, aes(x, y, fill = tier), shape = 22, colour = NA, size = 2.5) +
     scale_colour_manual(values = SIG_PAL[1:3], name = "Significant in") +
-    scale_fill_manual(values = c("grey20", "grey60"), name = "Shade") +
-    guides(colour = guide_legend(order = 1), fill = guide_legend(order = 2)) +
     theme_void() +
     theme(legend.position = "right", legend.box = "vertical", legend.box.just = "left",
           legend.text = element_text(size = FIG_PUB$small_size),
@@ -514,16 +502,16 @@ w_b <- 3.35; w_c <- W - w_b
 
 a_body <- plot_grid(panel_a(), plot_grid(NULL, key_plot(), NULL, ncol = 1, rel_heights = c(1, 1.2, 1)),
                     nrow = 1, rel_widths = c(PA$w_in, W - PA$w_in))
-a <- fig_with_title(a_body, "a", "Protein concordance",
-                    sprintf("%s; log2FC in both contrasts (n = %d; Spearman \u03c1 = %.2f); colour = contrast(s) with \u03a0 < 0.05, shade = strictest tier (FDR, \u03a0); bars = GO:BP ORA on each quadrant's %s, FDR < 0.05, top %d non-redundant",
+a <- fig_with_title(a_body, "A", "Protein concordance",
+                    sprintf("%s; log2FC in both contrasts (n = %d; Spearman \u03c1 = %.2f); colour = contrast(s) with \u03a0 < 0.05; bold names = FDR < 0.05; bars = GO:BP ORA on each quadrant's %s, FDR < 0.05, top %d non-redundant",
                             TISSUE_LAB, nrow(prot), rho_prot$estimate,
                             if (ORA_SET == "all") "proteins" else "\u03a0 < 0.05 proteins", N_TERMS),
                     W, h_a, left_in = 0.15)
-b <- fig_with_title(panel_nes(), "b", "Pathway concordance",
+b <- fig_with_title(panel_nes(), "B", "Pathway concordance",
                     sprintf("GSEA NES, Hallmark and GO Slim, FDR < 0.05 in either contrast (n = %d; Spearman \u03c1 = %.2f)",
                             nrow(nes), rho_nes$estimate),
                     w_b, h_bc)
-c_ <- fig_with_title(panel_fry(), "c", "Signature reversal (fry)",
+c_ <- fig_with_title(panel_fry(), "C", "Signature reversal (fry)",
                      sprintf("Cancer signature (CRC vs CTL, \u03a0 or p < 0.05) tested on %s; within-subject r = %.2f",
                              CONTRASTS[["Training"]], fry$cor_within[1]),
                      w_c, h_bc)
@@ -537,7 +525,7 @@ write_xlsx(list(
   README = tibble(Note = c(
     sprintf("Figure 5 (%s): reversal of the cancer signature with training. Contrasts: CRC vs CTL (Cancer) and CRC+RET vs CRC (Training); %s.",
             TISSUE, if (TISSUE == "muscle") "blood-adjusted DA (limma, blood_pct covariate)" else "DA without covariates (as 03_differential_abundance plasma)"),
-    "Panel_a_Proteins: per protein, log2FC / t / p / Pi / FDR in both contrasts; sig = contrast(s) with Pi < 0.05; tier = strictest threshold passed (FDR or Pi; point shade); q = quadrant (TL reversed down->up, TR exacerbated up, BL exacerbated down, BR reversed up->down).",
+    "Panel_a_Proteins: per protein, log2FC / t / p / Pi / FDR in both contrasts; sig = contrast(s) with Pi < 0.05; tier = strictest threshold passed (FDR or Pi; FDR = bold gene label); q = quadrant (TL reversed down->up, TR exacerbated up, BL exacerbated down, BR reversed up->down).",
     sprintf("Panel_a_ORA: GO:BP ORA per quadrant (engine: %s; input: %s; universe = all quantified proteins; BH; set size 10-500). shown = plotted (top %d by FDR after dropping terms with gene Jaccard > %.1f vs a kept term; terms at FDR >= %.2f, if any, are drawn with lighter bars to fill a quadrant).",
             ora_engine, if (ORA_SET == "all") "all proteins in the quadrant" else "proteins with Pi < 0.05 in either contrast",
             N_TERMS, JACCARD_MAX, config$fdr),

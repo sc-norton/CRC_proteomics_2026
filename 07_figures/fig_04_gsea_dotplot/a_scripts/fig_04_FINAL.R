@@ -13,7 +13,7 @@
 # script (representative_lookup), as in Fig 2C, so near-duplicate terms from
 # different databases are not listed twice.
 #
-# Input : XX_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds
+# Input : 04_pathway_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds
 #         (04_pathway_analysis/a_scripts/02_gsea_pathway_consolidation_FINAL.R)
 #         07_figures/fig_05_reversal/a_scripts/fig_05_panel_B_pathway.R
 #         (pathway_label_map: short Hallmark names, as fig_99)
@@ -31,7 +31,7 @@ source("07_figures/a_scripts/00_theme.R")   # colors, theme_fig(), fig_with_titl
 
 # --- 0: Configuration ----------------------------------------------------------
 config <- list(
-  gsea_data    = "XX_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds",
+  gsea_data    = "04_pathway_analysis/c_data/gsea_consolidated/gsea_pathway_data_consolidated.rds",
   label_script = "07_figures/fig_05_reversal/a_scripts/fig_05_panel_B_pathway.R",
   fig_dir      = "07_figures/fig_04_gsea_dotplot/b_figures",
   data_dir     = "07_figures/fig_04_gsea_dotplot/c_data",
@@ -141,7 +141,7 @@ row_h  <- 0.2                                    # in per pathway row (2-line na
 h_A <- FIG_PUB$strip_h + 0.55 + rows_m * row_h
 h_B <- FIG_PUB$strip_h + 0.55 + rows_p * row_h
 
-A <- fig_with_title(panel_top("Muscle"), "A", "Muscle: top pathways per contrast",
+A <- fig_with_title(panel_top("Muscle"), "A", "Muscle: top 10 pathways per contrast",
                     sprintf("Top %d by FDR (all databases, non-redundant); bar = NES (red up, blue down); label = FDR", N_TOP),
                     W, h_A)
 B <- fig_with_title(panel_top("Plasma"), "B", "Plasma: top pathways per contrast",

@@ -1,0 +1,6 @@
+Legend notes for fig_s_da_blood_sensitivity_cancer_muscle (panel subtitles, not drawn in the figure)
+
+(a) DAPs per contrast: Each model, at three significance thresholds
+(b) Effect-size concordance: All 1,958 proteins; colour = Π < 0.05 DAP status; dashed line = identity
+(c) Agreement of DAP calls: Direction-aware; J = Jaccard index
+(d) Where the covariate acts: Change in t vs protein blood association

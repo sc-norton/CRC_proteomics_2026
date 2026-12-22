@@ -24,6 +24,7 @@ dir.create(config$data_dir, showWarnings = F, recursive = T)
 # Color palette + theme
 source("07_figures/a_scripts/00_theme.R")
 source("07_figures/fig_03_volcano_heat/a_scripts/fig_03_style.R")
+FIG_PUB$letter_case <- "upper"   # this figure: panels labelled A-C (00_theme.R default is a-f)
 colors$tissue <- c(muscle = "#F2C6CF", plasma = "#A9D6CF")  # script-specific
 
 make_strip <- function(fills, type = "x") {
@@ -1447,7 +1448,7 @@ FIG3 <- list(
 )
 
 PANEL_TITLES_F3 <- list(
-  A = c("Differential abundance", "\u03a0 < 0.05 proteins coloured; top 5 per direction labelled"),
+  A = c("Differential Abundance", "\u03a0 < 0.05 proteins coloured; top 5 per direction labelled"),
   B = c("Muscle", "Top 20 up/down\nper contrast"),
   C = c("Plasma", "Top 20 up/down\nper contrast")
 )
@@ -1688,9 +1689,9 @@ FIG3S <- list(
   n_labels   = 4       # volcano labels per direction per facet
 )
 PANEL_TITLES_F3S <- list(
-  a = c("Differential abundance", "Π < 0.05 proteins coloured; top 4 per direction labelled"),
-  b = c("Muscle", "Top 20 up/down per contrast (CRC vs CTL, CRC+RET vs CRC); * Π < 0.05"),
-  c = c("Plasma", "Top 20 up/down per contrast (CRC vs CTL, CRC+RET vs CRC); * Π < 0.05")
+  A = c("Differential Abundance", "Π < 0.05 proteins coloured; top 4 per direction labelled"),
+  B = c("Muscle", "Top 20 up/down per contrast (CRC vs CTL, CRC+RET vs CRC); * Π < 0.05"),
+  C = c("Plasma", "Top 20 up/down per contrast (CRC vs CTL, CRC+RET vs CRC); * Π < 0.05")
 )
 
 # Volcano: tissue rows x contrast columns
@@ -1806,11 +1807,11 @@ build_fig03_stacked <- function(df_vol, comparisons = heat_config$contrasts,
                     width_in = width_in, height_in = sh)
   }
   pad_right <- function(p, w, total) if (total > w + 1e-3) plot_grid(p, NULL, nrow = 1, rel_widths = c(w, total - w)) else p
-  row_a <- plot_grid(strip_of("a", p_a, W), p_a, ncol = 1, rel_heights = c(sh, FIG3S$vol_h))
-  row_b <- plot_grid(strip_of("b", p_b, W), pad_right(p_b, w_b, W), ncol = 1, rel_heights = c(sh, h_b))
+  row_a <- plot_grid(strip_of("A", p_a, W), p_a, ncol = 1, rel_heights = c(sh, FIG3S$vol_h))
+  row_b <- plot_grid(strip_of("B", p_b, W), pad_right(p_b, w_b, W), ncol = 1, rel_heights = c(sh, h_b))
   c_body <- plot_grid(p_c, legend_grob, NULL, nrow = 1, rel_widths = c(w_c, w_leg, max(W - w_c - w_leg, 0)),
                       align = "none")
-  row_c <- plot_grid(strip_of("c", p_c, W), c_body, ncol = 1, rel_heights = c(sh, h_crow))
+  row_c <- plot_grid(strip_of("C", p_c, W), c_body, ncol = 1, rel_heights = c(sh, h_crow))
   fig <- plot_grid(row_a, row_b, row_c, ncol = 1, rel_heights = c(sh + FIG3S$vol_h, sh + h_b, sh + h_crow))
 
   fig_save(fig, file.path(fig_dir, "fig_03"), W, fig_h)

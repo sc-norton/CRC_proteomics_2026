@@ -1,4 +1,4 @@
 Legend notes for fig_04 (panel subtitles, not drawn in the figure)
 
-(a) Muscle: top pathways per contrast: Top 10 by FDR (all databases, non-redundant); bar = NES (red up, blue down); label = FDR
-(b) Plasma: top pathways per contrast: All pathways at FDR < 0.05
+(A) Muscle: top 10 pathways per contrast: Top 10 by FDR (all databases, non-redundant); bar = NES (red up, blue down); label = FDR
+(B) Plasma: top pathways per contrast: All pathways at FDR < 0.05
