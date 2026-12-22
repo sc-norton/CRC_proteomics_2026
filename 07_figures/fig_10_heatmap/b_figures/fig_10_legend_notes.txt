@@ -1,3 +1,0 @@
-Legend notes for fig_10 (panel subtitles, not drawn in the figure)
-
-(-) Muscle proteome: logFC by contrast: All quantified proteins; strip beside each column = strictest threshold passed

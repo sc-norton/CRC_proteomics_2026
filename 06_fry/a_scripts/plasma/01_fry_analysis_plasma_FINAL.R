@@ -319,7 +319,7 @@ crit_label <- function(sig_col) sprintf("%s < %.2f", sig_col, config$sig_thresh)
 CRIT_LEVELS <- crit_label(unname(config$sig_cols))   # facet order = config$sig_cols order
 
 ## Running enrichment score along the test-contrast t ranking (same
-## definition as fig_05_panel_C_fry.R)
+## definition as fig_04_panel_C_fry.R)
 running_es <- function(t_vals, in_set) {
   n <- length(t_vals); n_h <- sum(in_set)
   if (n_h == 0) return(rep(0, n))

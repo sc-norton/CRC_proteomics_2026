@@ -11,3 +11,16 @@
 
 # Any Archived Scripts
 **/archived/
+
+# macOS
+.DS_Store
+
+# Figures: only the manuscript figures (Fig. 1-6) are tracked.
+# Every other figure folder (exploratory, conference, superseded) stays local.
+07_figures/fig_*/
+!07_figures/fig_01_summary/
+!07_figures/fig_02_volcano_heat/
+!07_figures/fig_03_gsea_dotplot/
+!07_figures/fig_04_reversal/
+!07_figures/fig_05_wgcna/
+!07_figures/fig_06_wgcna_traits/

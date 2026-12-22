@@ -769,7 +769,7 @@ auc_contrasts <- list(
   Residual = c(ctrl = "CTL_T1", case = "CRC_T2")
 )
 
-# size-descending module order (same ordering as the fig_06 scripts)
+# size-descending module order (same ordering as the fig_05 scripts)
 auc_module_order <- module_membership %>%
   dplyr::filter(module != "grey") %>%
   dplyr::count(module) %>%
