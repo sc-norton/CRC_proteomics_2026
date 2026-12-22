@@ -27,3 +27,6 @@
 
 # WGCNA: plasma network is not in the manuscript (kept locally only)
 05_wgcna/*/plasma/
+
+# Sensitivity analyses (not reported in the manuscript; kept locally only)
+99_sensitivity_analysis/
