@@ -196,7 +196,7 @@ This step asks whether training reverses the cancer signature, as one pre-specif
 
 **Tables** (`07_figures/tables`):
 - `table_01.R`: Table 1, baseline cohort characteristics (CRC vs CTL, and CRE vs PLA within CRC), from `00_input/muscle/CRm_meta.csv`.
-- `table_02.R`: workbook of the proteins with Π < 0.05 for each tissue × main contrast (logFC, fold change, *t*, *p*, FDR, Π).
+- `table_02.R`: Table 2, body composition, strength and physical function before and after training in the CRC survivors, CRE vs PLA. For each outcome it fits a mixed-model ANOVA (`value ~ group * time + (1 | subject)`, Kenward–Roger df; Time = change with training, Group × Time = supplement effect), with an ANCOVA on POST adjusted for PRE as a secondary analysis. Writes `table_02_phenotype.xlsx`.
 
 Both write to `07_figures/tables/c_data/`.
 
