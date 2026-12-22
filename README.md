@@ -1,6 +1,6 @@
 # CRC_proteomics_2026
 
-Skeletal muscle and plasma proteomics of colorectal cancer (CRC) survivors before and after 10 weeks of resistance exercise training (RET), with creatine or placebo supplementation (CRE vs PLA), compared with a cohort of non-cancer healthy controls (CTL) matched for age, sex and BMI.
+Skeletal muscle and plasma proteomics of colorectal cancer (CRC) survivors before and after 10 weeks of resistance exercise training (RET) compared with a cohort of non-cancer healthy controls (CTL) matched for age, sex and BMI.
 
 This repository holds the complete R analysis pipeline. It runs from the raw protein intensities to the manuscript figures and the supplemental figure PDF.
 
@@ -24,7 +24,7 @@ Survivors were randomized to creatine (CRE) or placebo (PLA). Both tissues were 
 | **Residual** | `CRC_T2 − CTL_T1` | What difference from controls remains after training? |
 | **Training** | `CRC_T2 − CRC_T1` | What does training change in survivors (paired)? |
 
-**Supplement contrasts** (`supp_time` grouping, survivors only):
+**Supplement contrasts** (`supp_time` grouping, survivors only, from parent trial):
 - `Baseline_supp` (CRE_T1 − PLA_T1)
 - `Post_training_supp` (CRE_T2 − PLA_T2)
 - `Training_CRE`, `Training_PLA`
@@ -214,15 +214,6 @@ Each folder's main script is `fig_0N.R`. Scripts in the same folder whose names 
 | S12 | `supp_wgcna` | WGCNA network construction and module preservation, muscle |
 
 ---
-
-## Not in this repository
-
-These are excluded by `.gitignore` and kept only locally:
-- the full clinical results files (`00_input/data/`, `00_input/R21/`)
-- archived and superseded scripts (`**/archived/`)
-- exploratory figures and conference figures (any `07_figures/fig_*` folder other than figures 1–6)
-- the plasma WGCNA (`05_wgcna/*/plasma/`)
-- sensitivity analyses not reported in the manuscript (`99_sensitivity_analysis/`)
 
 ## Contact
 
