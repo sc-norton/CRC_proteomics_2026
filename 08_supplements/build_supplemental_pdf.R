@@ -140,9 +140,6 @@ figures <- list(
       panels = PANELS$variability),
   fig("WGCNA Network Construction — Skeletal Muscle",
       p_supp("supp_wgcna/b_figures/fig_s_wgcna_muscle.pdf"),
-      panels = PANELS$wgcna),
-  fig("WGCNA Network Construction — Plasma",
-      p_supp("supp_wgcna/b_figures/fig_s_wgcna_plasma.pdf"),
       panels = PANELS$wgcna)
 )
 

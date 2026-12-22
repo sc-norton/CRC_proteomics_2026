@@ -1,7 +1,7 @@
 # =============================================================================
 # fig_s_wgcna.R
 # Supplementary figure -- WGCNA network construction and module preservation,
-# muscle and plasma (one PDF, one page per tissue, same layout)
+# skeletal muscle (the plasma network is not part of the manuscript)
 #
 #   A  Scale-free topology fit (signed R^2) vs soft-thresholding power;
 #      selected power highlighted, dashed line = R^2 target
@@ -23,9 +23,11 @@
 #         expression the network was built on, to recompute the soft-threshold
 #         fit (pickSoftThreshold is deterministic, so this reproduces it exactly):
 #           muscle -- 05_wgcna/c_data/muscle/expr_blood_adjusted_muscle.rds
-#           plasma -- 02_imputation/c_data/plasma/plasma_imputed_dalist.RDS
-# Output: 07_figures/fig_s_wgcna/b_figures/fig_s_wgcna.pdf (+ PNG per tissue)
-#         07_figures/fig_s_wgcna/c_data/fig_s_wgcna_data.xlsx
+# Output: 08_supplements/supp_wgcna/b_figures/fig_s_wgcna.pdf, fig_s_wgcna_muscle.pdf/.png
+#         08_supplements/supp_wgcna/c_data/fig_s_wgcna_data.xlsx
+#
+# To add another tissue, add it to config$bundle / config$expr / NETWORK_NOTE;
+# every step loops over names(config$bundle) and writes one page per tissue.
 #
 # Uses the shared publication layer in 00_theme.R (built at print size).
 # =============================================================================
@@ -38,10 +40,8 @@ source("07_figures/a_scripts/00_theme.R")   # colors, theme_fig(), fig_with_titl
 
 # --- 0: Configuration ----------------------------------------------------------
 config <- list(
-  bundle = c(Muscle = "05_wgcna/c_data/muscle/report_data_muscle.rds",
-             Plasma = "05_wgcna/c_data/plasma/report_data_plasma.rds"),
-  expr   = c(Muscle = "05_wgcna/c_data/muscle/expr_blood_adjusted_muscle.rds",
-             Plasma = "02_imputation/c_data/plasma/plasma_imputed_dalist.RDS"),
+  bundle = c(Muscle = "05_wgcna/c_data/muscle/report_data_muscle.rds"),
+  expr   = c(Muscle = "05_wgcna/c_data/muscle/expr_blood_adjusted_muscle.rds"),
   fig_dir  = "08_supplements/supp_wgcna/b_figures",
   data_dir = "08_supplements/supp_wgcna/c_data"
 )
@@ -49,8 +49,7 @@ dir.create(config$fig_dir,  recursive = TRUE, showWarnings = FALSE)
 dir.create(config$data_dir, recursive = TRUE, showWarnings = FALSE)
 
 NETWORK_NOTE <- c(
-  Muscle = "Network built on blood_pct-adjusted, imputed log2 intensities.",
-  Plasma = "Network built on imputed log2 intensities (no blood adjustment)."
+  Muscle = "Network built on blood_pct-adjusted, imputed log2 intensities."
 )
 PAGE_W <- FIG_PUB$width
 
