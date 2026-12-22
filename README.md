@@ -157,7 +157,7 @@ The muscle script includes a Monte Carlo convergence check that was used to choo
 - Gene-set size is limited to 15–500 proteins; the random seed is 26; *p*-values are BH-adjusted.
 - **ORA** of significant proteins is run in the same script.
 
-**`02_gsea_pathway_consolidation_FINAL.R`** gathers every tissue × database × contrast result into one table and flags pathways with FDR < 0.05. It then applies a **greedy redundancy filter** to the pooled significant pathways (Jaccard index and overlap coefficient on gene sets). The filter keeps the most significant pathway of any near-duplicate group, so the same signal is not counted twice across databases.
+**`02_gsea_pathway_consolidation_FINAL.R`** gathers every tissue × database × contrast result into one table and flags pathways with FDR < 0.05. It then applies a **greedy redundancy filter** within each tissue and database, to the significant pathways pooled across the contrasts of a family (main or supplement contrasts). Pathways are ranked by significance, and a pathway is dropped when its gene set overlaps an already-kept, more significant pathway (Jaccard index ≥ 0.5 or overlap coefficient ≥ 0.5), so near-duplicate terms are not counted twice.
 
 All figures that count or show pathways read the consolidated RDS, so they use the same definition of a significant, non-redundant pathway. The script also writes report workbooks with the leading-edge proteins for each pathway and contrast.
 
