@@ -23,8 +23,8 @@ pacman::p_load(readr, dplyr, tidyr, purrr, tibble, writexl)
 
 # --- 0: Config -------------------------------------------------------------
 config <- list(
-  meta_csv = "00_input/muscle/CRm_meta.csv",   # >>> VERIFY <<< actual path in your project
-  out_dir  = "04_figures/data/table_01"
+  meta_csv = "00_input/muscle/CRm_meta.csv",
+  out_dir  = "07_figures/tables/c_data"
 )
 dir.create(config$out_dir, showWarnings = FALSE, recursive = TRUE)
 

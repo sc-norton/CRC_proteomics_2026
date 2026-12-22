@@ -14,40 +14,29 @@ pacman::p_load(readxl, dplyr, writexl)
 
 # --- 0: Config -------------------------------------------------------------
 config <- list(
-  limma_muscle = "03_analysis/c_data/muscle/reformat/limma_results_all_muscle.xlsx",  # >>> VERIFY <<< path
-  limma_plasma = "03_analysis/c_data/plasma/reformat/limma_results_all_plasma.xlsx",  # >>> VERIFY <<< path
-  out_dir      = "04_figures/data/table_DE_proteins",
+  # muscle: blood_pct-adjusted model (primary model for every muscle result)
+  limma_muscle = "03_differential_abundance/c_data/muscle/limma_results_all_muscle_cv.xlsx",
+  limma_plasma = "03_differential_abundance/c_data/plasma/limma_results_all_plasma.xlsx",
+  out_dir      = "07_figures/tables/c_data",
   sig_col      = "Pi.Val",
   sig_thresh   = 0.05
 )
 dir.create(config$out_dir, showWarnings = FALSE, recursive = TRUE)
 
-# Contrast sheet names as they appear in each limma workbook, paired with
-# the display label used elsewhere in the pipeline (volcano/GSEA figures) --
-# kept in this exact order (PRE v CTL, POST v CTL, POST v PRE) to match
-# that established convention.
-# >>> VERIFY <<< sheet identifiers -- some scripts in this pipeline have
-# used sheet NAMES ("Baseline_SURVvCTL") and others sheet INDICES (11/12/13)
-# for these same three contrasts; confirm which your actual workbook uses
-# and adjust the `sheet = ` arguments in Section 1 accordingly if names
-# don't match.
+# Contrast sheets in each limma workbook (03_differential_abundance), with
+# the label used for the output sheet
 contrasts <- tibble::tribble(
-  ~sheet_name,          ~label,
-  "Baseline_SURVvCTL",  "PRE_v_CTL",
-  "Training_SURVvCTL",  "POST_v_CTL",
-  "Training_SURV",      "POST_v_PRE"
+  ~sheet_name, ~label,
+  "Cancer",    "Cancer_CRC_v_CTL",
+  "Residual",  "Residual_CRCRET_v_CTL",
+  "Training",  "Training_CRCRET_v_CRC"
 )
 
 # =============================================================================
 # 1: Load + filter -- one data frame per tissue x contrast pairing
 # =============================================================================
 
-# >>> VERIFY <<< uniprot ID column name -- this pipeline's own scripts have
-# used BOTH "uniprot_id" and bare "uniprot" for what appears to be the same
-# field across different files. Confirm which your actual limma sheets use
-# and adjust `uniprot_col` below (or the two literal names inside
-# build_de_table()) if it doesn't match.
-uniprot_col <- "uniprot_id"
+uniprot_col <- "uniprot"
 
 build_de_table <- function(xlsx_path, sheet_name) {
   df <- read_excel(xlsx_path, sheet = sheet_name)
@@ -86,9 +75,8 @@ for (tissue in names(tissue_files)) {
 # =============================================================================
 # 2: Export -- 6 sheets, Excel sheet-name length capped at 31 chars
 # =============================================================================
-# muscle_POST_v_CTL etc. are all well under 31 chars as-is, so no truncation
-# needed here -- but names() below still runs through a length guard in
-# case contrast labels change later.
+# Sheet names (e.g. muscle_Residual_CRCRET_v_CTL) are under 31 characters;
+# the guard below catches longer labels if they change later.
 
 sheet_names <- names(de_tables)
 if (any(nchar(sheet_names) > 31)) {

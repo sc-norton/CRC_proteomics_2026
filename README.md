@@ -49,7 +49,7 @@ These thresholds are not nested: a protein can pass Π with *p* ≥ 0.05 when |l
 04_pathway_analysis/       GSEA / ORA and pathway consolidation
 05_wgcna/                  co-expression network analysis (muscle)
 06_fry/                    fry rotation test for reversal of the cancer signature
-07_figures/                manuscript figures 1–6
+07_figures/                manuscript figures 1–6, shared figure theme, tables
 08_supplements/            supplemental figures and the combined supplemental PDF
 CRC_pro.Rproj              RStudio project; this folder is the project root
 ```
@@ -88,7 +88,7 @@ Open `CRC_pro.Rproj` in RStudio (or set the working directory to this folder). T
 | 4 | `04_pathway_analysis/a_scripts/<tissue>/01_GSEA_ORA_<tissue>.R`, then `02_gsea_pathway_consolidation_FINAL.R` | Per-contrast GSEA RDS files and `gsea_consolidated/gsea_pathway_data_consolidated.rds` |
 | 5 | `05_wgcna/a_scripts/muscle/01_wgcna_muscle.R`, then `02_hub_protein_table_muscle.R` | `report_data_muscle.rds`, module tables, hub protein table |
 | 6 | `06_fry/a_scripts/<tissue>/01_fry_analysis_<tissue>_FINAL.R` | fry reversal results |
-| 7 | `07_figures/fig_0N_*/a_scripts/fig_0N.R` | Manuscript figures 1–6 |
+| 7 | `07_figures/fig_0N_*/a_scripts/fig_0N.R`, `07_figures/tables/a_scripts/table_0N.R` | Manuscript figures 1–6 and tables |
 | 8 | `08_supplements/supp_*/a_scripts/*.R`, then `08_supplements/build_supplemental_pdf.R` | Supplemental figures and `Supplemental_Figures_CRC_Proteomics.pdf` |
 
 The shared figure theme is `07_figures/a_scripts/00_theme.R`. All figure scripts load it. It sets the colours, the journal sizes (178 mm full width), `theme_fig()`, the panel-title helpers and `fig_save()`.
@@ -194,7 +194,13 @@ This step asks whether training reverses the cancer signature, as one pre-specif
 | 5 | `fig_05_wgcna` | WGCNA modules: size, eigengene trajectories with contrast brackets, top GO terms, hub proteins |
 | 6 | `fig_06_wgcna_traits` | Module eigengene–trait correlation heatmap |
 
-Each folder's main script is `fig_0N.R`. Scripts in the same folder whose names have a suffix (`_style.R`, `_term_labels.R`, panel scripts) are helpers, or older builds kept for reference.
+**Tables** (`07_figures/tables`):
+- `table_01.R`: Table 1, baseline cohort characteristics (CRC vs CTL, and CRE vs PLA within CRC), from `00_input/muscle/CRm_meta.csv`.
+- `table_02.R`: workbook of the proteins with Π < 0.05 for each tissue × main contrast (logFC, fold change, *t*, *p*, FDR, Π).
+
+Both write to `07_figures/tables/c_data/`.
+
+Each figure folder's main script is `fig_0N.R`. Scripts in the same folder whose names have a suffix (`_style.R`, `_term_labels.R`, panel scripts) are helpers, or older builds kept for reference.
 
 ## Supplements (`08_supplements`)
 
